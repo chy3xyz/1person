@@ -2,13 +2,30 @@
     .name = .zserver,
     .version = "0.1.0",
     .fingerprint = 0x3edb244e41e6b5dc,
-    .minimum_zig_version = "0.17.0",
+    .minimum_zig_version = "0.17.1",
 
     .dependencies = .{
         // Framework deps via Zig package manager (git URL + content hash).
         // Bump with:
         //   zig fetch 'git+https://github.com/chy3xyz/<repo>?ref=<tag>#<commit>'
         // then paste .url / .hash below (avoid --save: it may write .path by mistake).
+        //
+        // zfinal v0.28.12 moves the toolchain floor to Zig 0.17.1 (a
+        // bug-fix release) and carries the upstream fix for zig#25017: the
+        // `discardBody` assert on a body-bearing method without
+        // Content-Length / Transfer-Encoding was removed in 0.17.1, so the
+        // drain path no longer trips it. It also teaches the body paths to
+        // honour `Expect: 100-continue` — `readerExpectNone` asserts that
+        // no Continue expectation is pending, so a client that sent one used
+        // to abort in ReleaseSafe — and pre-initialises `query_params` in
+        // oneshot capture mode, where `req` is undefined and `getPara` used
+        // to touch it.
+        //
+        // zfinal v0.28.12 also moves its own peer data layer zent from
+        // v0.78.0 to v0.97.4. The zent bump is API-compatible for the
+        // generated / shop paths and needs no zfinal source change; zserver
+        // keeps zent switched off (`.@"enable-zent" = false` in build.zig),
+        // so the zent package is never compiled.
         //
         // zfinal v0.28.10 turns the HTTP timeouts into absolute deadlines
         // (`read_header_timeout_ms` 5s, `idle_timeout_ms` 120s) and caps the
@@ -48,8 +65,8 @@
         // body did not fit, so every response over roughly 16 KB reached
         // the client undecodable.
         .zfinal = .{
-            .url = "git+https://github.com/chy3xyz/zfinal?ref=v0.28.10#39b248ad948d4d7a71b8a54e06ad1ea81867a66b",
-            .hash = "zfinal-0.28.10-6AOMdei4cQDI1QMGLw7v1N62TS1lqXtWqxaAUOm0k9ur",
+            .url = "git+https://github.com/chy3xyz/zfinal?ref=v0.28.12#9398b2f35abd2a9dfc0fadbc13122f0d0a2f2b03",
+            .hash = "zfinal-0.28.12-6AOMdUrXcQDSrOGbVjhfYJw3dv5CoDMaB4rrm8jwMVAY",
         },
         // Tip of v0.2.0 + 2 commits (no matching tag); pin by commit.
         .zcli = .{

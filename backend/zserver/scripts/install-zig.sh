@@ -21,10 +21,15 @@ set -euo pipefail
 #     release still destructures the old tuple shape — so the release needs
 #     the two call sites in this tree adapted (src/cli/ws.zig and
 #     src/modules/realtime/service.zig).
+#   - 0.17.1 is a bug-fix release on top of 0.17.0: it removes the
+#     `std.http.Server.discardBody` assert on a body-bearing method without
+#     Content-Length / Transfer-Encoding (ziglang/zig#25017), which is what
+#     zfinal v0.28.12 requires as its `minimum_zig_version`. Nothing in this
+#     tree needs adapting for it.
 #
 # The release also matches the `minimum_zig_version` in build.zig.zon and
-# zfinal v0.28.1+, which adapted to it.
-ZIG_VERSION="0.17.0"
+# zfinal v0.28.12+, which adapted to it.
+ZIG_VERSION="0.17.1"
 PREFIX="${1:-$HOME/.local}"
 
 case "$(uname -s)-$(uname -m)" in

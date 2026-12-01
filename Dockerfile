@@ -1,6 +1,6 @@
 # --- Build stage: zserver (Zig backend) ---
 # Uses backend/zserver/scripts/install-zig.sh to install the exact pinned
-# Zig 0.17.0 release. zfinal + zcli are fetched by the Zig package manager
+# Zig 0.17.1 release. zfinal + zcli are fetched by the Zig package manager
 # from build.zig.zon git URLs.
 # Links libpq (Postgres client) + sqlite3 from Alpine.
 

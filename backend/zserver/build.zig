@@ -7,22 +7,47 @@ const default_pg_lib_dir: []const u8 = "/opt/homebrew/opt/libpq/lib";
 
 /// Fail loudly when the compiler is not the one this tree targets.
 ///
-/// The target is the Zig 0.17.0 *release*. Dev snapshots are rejected on
+/// The target is the Zig 0.17.1 *release*. Dev snapshots are rejected on
 /// purpose: ziglang.org prunes them once a release ships, so a snapshot
 /// that works today stops downloading tomorrow — and the API drifted
 /// between the last snapshot we used and the release (`net_read` now
 /// carries a `ReadResult` struct instead of a byte count).
+///
+/// 0.17.0 is rejected too, not just dev snapshots: zfinal v0.28.12 sets
+/// `minimum_zig_version = 0.17.1`, and the Zig package manager does not
+/// enforce that field — it only writes it — so this check is what keeps a
+/// too-old compiler from building a dependency that needs a newer one.
 fn checkToolchain() void {
     const version = builtin.zig_version_string;
-    const is_release = std.mem.indexOf(u8, version, "-dev") == null;
-    if (!std.mem.startsWith(u8, version, "0.17.") or !is_release) {
+    if (!isSupportedToolchain(version)) {
         std.process.fatal(
-            "zserver builds against the Zig 0.17.0 release; this compiler is {s}.\n" ++
+            "zserver builds against the Zig 0.17.1 release; this compiler is {s}.\n" ++
                 "Install the pinned toolchain with:\n" ++
                 "  bash backend/zserver/scripts/install-zig.sh ~/.local\n",
             .{version},
         );
     }
+}
+
+/// A release build of Zig 0.17.1 or newer in the 0.17 line.
+///
+/// The version string is `<major>.<minor>.<patch>` with an optional
+/// `-dev.<n>.<hash>` suffix. Compare the three numeric parts so a later
+/// patch release (0.17.2) is accepted, while 0.17.0 and every dev
+/// snapshot are not.
+fn isSupportedToolchain(version: []const u8) bool {
+    if (std.mem.indexOf(u8, version, "-dev") != null) return false;
+
+    var parts: [3]u32 = undefined;
+    var it = std.mem.splitScalar(u8, version, '.');
+    for (&parts) |*part| {
+        const text = it.next() orelse return false;
+        part.* = std.fmt.parseInt(u32, text, 10) catch return false;
+    }
+    if (it.next() != null) return false;
+
+    if (parts[0] != 0 or parts[1] != 17) return false;
+    return parts[2] >= 1;
 }
 
 /// zfinal's `driver_pg` build option adds the libpq *bindings* to the
