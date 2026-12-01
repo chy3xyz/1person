@@ -235,15 +235,12 @@ pub const Client = struct {
 
     /// Read into `slices` and return how many bytes arrived.
     ///
-    /// `std.Io.net.Stream.read` cannot be used here: in Zig 0.17.0 it still
-    /// destructures the `net_read` result as a tuple, while the operation
-    /// returns a `ReadResult` struct, so the function does not compile.
-    /// Going through `Io.operate` reads the same bytes.
+    /// `std.Io.net.Stream.read` did the same thing by hand until Zig
+    /// 0.17.0, where it destructured the `net_read` result as a tuple
+    /// while the operation returns a `ReadResult` struct. 0.17.1 fixed
+    /// that, so the standard call is used again.
     fn readSlices(self: *Client, slices: [][]u8) Error!usize {
-        const res = self.io.operate(.{
-            .net_read = .{ .socket_handle = self.stream.socket.handle, .data = slices },
-        }) catch return error.ReadFailed;
-        return (res.net_read catch return error.ReadFailed).data_len;
+        return self.stream.read(self.io, slices) catch return error.ReadFailed;
     }
 
     fn readExact(self: *Client, buf: []u8) Error!void {
