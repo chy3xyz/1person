@@ -17,9 +17,15 @@ WORKDIR /src
 
 COPY . .
 
-# Build zserver (ReleaseSafe). Zig fetches zfinal/zcli from build.zig.zon.
+# Build zserver (ReleaseSafe).
+# The Zig package manager pulls zfinal/zcli through GitHub's git smart-HTTP
+# endpoint, which does not retry and does not upgrade a proxy CONNECT tunnel
+# to TLS — so the packages are seeded from GitHub's archive endpoint first
+# (hash-checked against build.zig.zon) and the build resolves them from the
+# local package cache.
 ARG VERSION=dev
 ARG COMMIT=unknown
+RUN bash backend/zserver/scripts/prefetch-deps.sh /opt/zig
 RUN cd backend/zserver && zig build -Doptimize=ReleaseSafe -Dversion=${VERSION} -Dcommit=${COMMIT}
 
 # --- Runtime stage ---

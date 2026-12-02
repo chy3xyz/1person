@@ -40,9 +40,16 @@ jobs:
       - name: Show Zig version
         run: zig version
 
+      - name: Prefetch Zig dependencies
+        # Seeds the global package cache from GitHub's archive endpoint so
+        # the build below never has to reach the git smart-HTTP endpoint
+        # (no retries upstream, and no TLS upgrade after a proxy CONNECT).
+        # Every package is hash-checked against build.zig.zon.
+        run: bash backend/zserver/scripts/prefetch-deps.sh "${GITHUB_WORKSPACE}/.zig"
+
       - name: Build
         # libpq headers are required by build.zig (pq C shim).
-        # zfinal/zcli are fetched by zig from build.zig.zon git URLs.
+        # zfinal/zcli are resolved from the prefetched package cache.
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq libpq-dev

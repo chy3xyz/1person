@@ -507,6 +507,46 @@ Multiple worktrees can run simultaneously without conflict.
 
 ## Troubleshooting
 
+### `zig build` Cannot Reach GitHub for zfinal / zcli
+
+If you see:
+
+```text
+error: unable to discover remote git server capabilities: HttpConnectionClosing
+```
+
+or:
+
+```text
+error: unable to discover remote git server capabilities: ConnectionRefused
+```
+
+then the Zig package manager could not reach GitHub's git smart-HTTP endpoint.
+Two upstream defects make that path fragile: the package manager does not
+retry (ziglang/zig#25120 was closed unmerged), and `std.http.Client` does not
+upgrade a proxy CONNECT tunnel to TLS (ziglang/zig#19878) — behind an HTTP
+proxy the request arrives in cleartext and GitHub answers `400 The plain HTTP
+request was sent to HTTPS port`.
+
+Seed the global package cache from GitHub's archive endpoint instead, then
+build:
+
+```bash
+bash backend/zserver/scripts/prefetch-deps.sh
+cd backend/zserver && zig build
+```
+
+The script downloads the exact commits pinned in `build.zig.zon` with `curl`
+(which honours `https_proxy`), hash-checks every tree against the manifest,
+and puts the packages into the Zig global cache. `zig build` then resolves
+them locally and never touches the network. `build.zig.zon` does not change.
+
+To check that the cache is complete:
+
+```bash
+bash backend/zserver/scripts/prefetch-deps.sh --verify
+```
+
 ### Missing Env File
 
 If you see:

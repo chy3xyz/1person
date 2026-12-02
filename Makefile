@@ -327,6 +327,9 @@ DATE    ?= $(shell date -u '+%Y-%m-%dT%H:%M:%SZ')
 build: ## Build zserver + the Zig 1p CLI
 	cd $(BACKEND_DIR) && zig build -Dversion=$(VERSION)
 
+prefetch-deps: ## Seed the Zig package cache for zserver's pinned deps (offline build workaround)
+	@bash $(BACKEND_DIR)/scripts/prefetch-deps.sh
+
 test: ## Run zserver Zig tests after ensuring the target DB exists and migrations are applied
 	$(REQUIRE_ENV)
 	@bash scripts/ensure-postgres.sh "$(ENV_FILE)"

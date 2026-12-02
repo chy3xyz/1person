@@ -81,6 +81,9 @@ backend/zserver/mutex_test
 # temporarily repointed at `.path = "deps-cache/..."` deps. The manifest
 # in git always uses `git+https://` — this directory is a local-only
 # fallback, never part of the build contract.
+#
+# Prefer `scripts/prefetch-deps.sh`: it seeds the global package cache
+# from GitHub's archive endpoint and needs no manifest edit at all.
 backend/zserver/deps-cache/
 
 # Optional local clones of Zig framework deps (build uses git deps in

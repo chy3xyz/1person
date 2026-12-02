@@ -38,6 +38,31 @@ DATABASE_URL=postgres://... ./zig-out/bin/zserver migrate
 DATABASE_URL=postgres://... ./zig-out/bin/zserver server --port 8080
 ```
 
+### Offline dependency prefetch
+
+`zig build` resolves zfinal/zcli through GitHub's git smart-HTTP endpoint. That
+endpoint is fragile: the Zig package manager does not retry (ziglang/zig#25120
+was closed unmerged), and `std.http.Client` does not upgrade a proxy CONNECT
+tunnel to TLS (ziglang/zig#19878), so behind an HTTP proxy the request reaches
+GitHub in cleartext and comes back as `400 The plain HTTP request was sent to
+HTTPS port`.
+
+`scripts/prefetch-deps.sh` works around both: it downloads the pinned commits
+from GitHub's archive endpoint with `curl` (which honours `https_proxy`), lets
+Zig hash the trees locally, and seeds the global package cache. `zig build`
+then resolves the packages from that cache and never touches the network.
+
+```bash
+bash backend/zserver/scripts/prefetch-deps.sh          # seed the cache
+bash backend/zserver/scripts/prefetch-deps.sh --verify  # check it is complete
+```
+
+The manifest in `build.zig.zon` is unchanged — the package hash covers the
+unpacked tree, not the transport, so a tarball of the tree hashes to the same
+value as the git URL. Every download is hash-checked against the manifest
+before it enters the cache. CI runs this step before the build, and so does
+the Dockerfile.
+
 Run tests:
 
 ```bash

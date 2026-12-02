@@ -66,6 +66,18 @@ jobs:
       - name: Show Zig version
         run: zig version
 
+      - name: Prefetch Zig dependencies
+        # `zig build` pulls zfinal/zcli through GitHub's git smart-HTTP
+        # endpoint, which neither retries (ziglang/zig#25120 was closed
+        # unmerged) nor upgrades a proxy CONNECT tunnel to TLS
+        # (ziglang/zig#19878) — one transient reset or one proxy in the
+        # path takes the whole build down. Seeding the global package cache
+        # from GitHub's archive endpoint first means the build itself never
+        # touches the git endpoint, and every package is hash-checked
+        # against build.zig.zon before it is accepted.
+        working-directory: ${{ github.workspace }}
+        run: bash backend/zserver/scripts/prefetch-deps.sh "${GITHUB_WORKSPACE}/.zig"
+
       - name: Install libpq headers (Postgres client lib)
         working-directory: ${{ github.workspace }}
         run: |
