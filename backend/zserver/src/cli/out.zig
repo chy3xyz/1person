@@ -1,6 +1,21 @@
 //! CLI output + stdin helpers (plain fd writes, no Io plumbing needed).
+//! Shared by the `1p` client and the `zserver` binary.
 
 const std = @import("std");
+const zcli = @import("zcli");
+
+/// Render zcli's help for `Cmd` to stdout (fd 1), best-effort.
+///
+/// zcli reports `--help` / `-h` by failing the parse with
+/// `error.HelpRequested`; the caller is expected to print the help and exit
+/// successfully.
+pub fn printHelp(comptime Cmd: type, allocator: std.mem.Allocator) void {
+    var buf: std.Io.Writer.Allocating = .init(allocator);
+    defer buf.deinit();
+    zcli.print_help(&buf.writer, Cmd) catch return;
+    const text = buf.written();
+    _ = std.c.write(std.posix.STDOUT_FILENO, text.ptr, text.len);
+}
 
 /// Print to stdout (fd 1), best-effort.
 pub fn printOut(comptime fmt: []const u8, args: anytype) void {

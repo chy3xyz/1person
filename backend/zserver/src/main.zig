@@ -5,6 +5,7 @@ const zcli = @import("zcli");
 const zfinal = @import("zfinal");
 const server = @import("server.zig");
 const migrate_mod = @import("migrate.zig");
+const out = @import("cli/out.zig");
 const build_options = @import("build_options");
 
 const version = build_options.version;
@@ -12,6 +13,8 @@ const commit = build_options.commit;
 
 const ServerCmd = struct {
     //! Start the HTTP server.
+
+    pub const zcli_help = "Start the HTTP server";
 
     port: ?u16 = null,
     db_url: ?[]const u8 = null,
@@ -25,6 +28,8 @@ const ServerCmd = struct {
 const MigrateCmd = struct {
     //! Apply SQL migrations from backend/zserver/migrations/.
 
+    pub const zcli_help = "Apply pending database migrations";
+
     db_url: ?[]const u8 = null,
 
     pub const zcli_options = .{
@@ -34,10 +39,14 @@ const MigrateCmd = struct {
 
 const VersionCmd = struct {
     //! Show version information.
+
+    pub const zcli_help = "Show version information";
 };
 
 const Root = struct {
     //! 1Person server CLI — Zig rewrite.
+
+    pub const zcli_help = "1Person server CLI";
 
     server: ServerCmd,
     migrate: MigrateCmd,
@@ -81,9 +90,17 @@ pub fn main(init: std.process.Init) !void {
         try args.append(allocator, arg);
     }
 
-    const parsed = zcli.parse(Root, args.items, allocator) catch |err| {
-        std.debug.print("error: {s}\n", .{@errorName(err)});
-        std.process.exit(1);
+    const parsed = zcli.parse(Root, args.items, allocator) catch |err| switch (err) {
+        // zcli reports `--help` / `-h` by failing the parse; print the help
+        // and exit successfully instead of surfacing an error name.
+        error.HelpRequested => {
+            out.printHelp(Root, allocator);
+            std.process.exit(0);
+        },
+        else => {
+            std.debug.print("error: {s}\n", .{@errorName(err)});
+            std.process.exit(1);
+        },
     };
     defer zcli.free(Root, &parsed, allocator);
 

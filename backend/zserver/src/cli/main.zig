@@ -27,6 +27,8 @@ const commit = build_options.commit;
 // ── command tree ────────────────────────────────────────────────────
 
 const Root = struct {
+    pub const zcli_help = "1Person command-line client";
+
     config: ConfigCmd,
     login: LoginCmd,
     pair: PairCmd,
@@ -160,9 +162,17 @@ pub fn main(init: std.process.Init) !void {
     _ = it.skip();
     while (it.next()) |arg| try args.append(allocator, arg);
 
-    const parsed = zcli.parse(Root, args.items, allocator) catch |err| {
-        out.printErr("error: {s}\n", .{@errorName(err)});
-        std.process.exit(1);
+    const parsed = zcli.parse(Root, args.items, allocator) catch |err| switch (err) {
+        // zcli reports `--help` / `-h` by failing the parse; print the help
+        // and exit successfully instead of surfacing an error name.
+        error.HelpRequested => {
+            out.printHelp(Root, allocator);
+            std.process.exit(0);
+        },
+        else => {
+            out.printErr("error: {s}\n", .{@errorName(err)});
+            std.process.exit(1);
+        },
     };
     defer zcli.free(Root, &parsed, allocator);
 
