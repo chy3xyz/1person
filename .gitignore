@@ -78,26 +78,22 @@ backend/zserver/ci-timings.log
 backend/zserver/main.o
 backend/zserver/mutex_test
 
-# Pre-staged Zig framework sources, used only when the build host can't
-# reach GitHub's git smart-HTTP endpoint and `build.zig.zon` is
-# temporarily repointed at `.path = "deps-cache/..."` deps. The manifest
-# in git always uses `git+https://` — this directory is a local-only
-# fallback, never part of the build contract.
-#
-# Prefer `scripts/prefetch-deps.sh`: it seeds the global package cache
-# from GitHub's archive endpoint and needs no manifest edit at all.
+# Legacy local copy of the Zig framework sources, left over from the era when
+# `build.zig.zon` could be temporarily repointed at `.path = "deps-cache/..."`
+# deps on a host that could not reach GitHub. Nothing produces this directory
+# any more: the manifest pins upstream release assets, and
+# `scripts/prefetch-deps.sh` seeds the global package cache instead. The entry
+# stays so a stale copy on someone's disk stays ignored.
 backend/zserver/deps-cache/
 
-# Optional local clones of Zig framework deps (build uses git deps in
-# build.zig.zon). Never commit these.
+# Optional local clones of Zig framework deps (the build resolves zfinal/zcli
+# from the build.zig.zon pins). Never commit these.
 zig_ws/
 
 # Local dev scaffolding added when building zserver on a host that
-# can't reach GitHub's git smart-HTTP endpoint. The build resolves
-# zfinal/zcli through `.path` deps under `backend/zserver/deps-cache/`
-# instead of `git+https://`, and the desktop bundler expects a
-# repo-root-relative `zserver/` + `zig_ws/`. These symlinks bridge that
-# gap for the local tree only.
+# can't reach GitHub. The desktop bundler expects a repo-root-relative
+# `zserver/` + `zig_ws/`, so these symlinks bridge that gap for the local
+# tree only.
 #
 #   zserver           -> backend/zserver
 #   frontend/zserver  -> ../backend/zserver
