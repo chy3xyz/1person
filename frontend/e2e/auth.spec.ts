@@ -5,11 +5,12 @@ test.describe("Authentication", () => {
   test("login page renders correctly", async ({ page }) => {
     await page.goto("/login");
 
-    await expect(page.locator("h1")).toContainText("1Person");
-    await expect(page.locator('input[placeholder="Email"]')).toBeVisible();
-    await expect(page.locator('input[placeholder="Name"]')).toBeVisible();
+    // The sign-in card renders its title in a CardTitle (a div), not an h1.
+    await expect(page.getByText("Sign in to 1Person")).toBeVisible();
+    // The form asks for an email only — the name is collected later.
+    await expect(page.locator("#login-email")).toBeVisible();
     await expect(page.locator('button[type="submit"]')).toContainText(
-      "Sign in",
+      "Continue",
     );
   });
 
@@ -17,7 +18,9 @@ test.describe("Authentication", () => {
     await loginAsDefault(page);
 
     await expect(page).toHaveURL(/\/issues/);
-    await expect(page.locator("text=All Issues")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Issues", exact: true }),
+    ).toBeVisible();
   });
 
   test("unauthenticated user is redirected to /login", async ({ page }) => {
@@ -39,8 +42,8 @@ test.describe("Authentication", () => {
     // Open the workspace dropdown menu
     await openWorkspaceMenu(page);
 
-    // Click Sign out
-    await page.locator("text=Sign out").click();
+    // Click Log out
+    await page.getByText("Log out", { exact: true }).click();
 
     await page.waitForURL("**/login", { timeout: 10000 });
     await expect(page).toHaveURL(/\/login/);

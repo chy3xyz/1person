@@ -2,6 +2,23 @@ import { test, expect } from "@playwright/test";
 import { loginAsDefault, createTestApi } from "./helpers";
 import type { TestApiClient } from "./fixtures";
 
+/**
+ * Open the create-issue dialog in manual mode.
+ *
+ * The dialog opens in "quick create with agent" mode by default; the manual
+ * form — the one with the title field — sits behind "Switch to Manual".
+ */
+async function openManualCreateDialog(page: import("@playwright/test").Page) {
+  await page.getByRole("button", { name: /New Issue/ }).first().click();
+  const switchToManual = page.getByRole("button", { name: "Switch to Manual" });
+  if (await switchToManual.count()) {
+    await switchToManual.click();
+  }
+  await expect(
+    page.getByRole("textbox", { name: "Issue title" }),
+  ).toBeVisible();
+}
+
 test.describe("Issues", () => {
   let api: TestApiClient;
 
@@ -38,13 +55,10 @@ test.describe("Issues", () => {
   });
 
   test("can create a new issue", async ({ page }) => {
-    const newIssueButton = page.getByRole("button", { name: "New Issue" });
-    await expect(newIssueButton).toBeVisible();
-    await newIssueButton.click();
+    await openManualCreateDialog(page);
 
     const title = "E2E Created " + Date.now();
     const titleInput = page.getByRole("textbox", { name: "Issue title" });
-    await expect(titleInput).toBeVisible();
     await titleInput.fill(title);
     await page.getByRole("button", { name: "Create Issue" }).click();
 
@@ -55,7 +69,9 @@ test.describe("Issues", () => {
 
     await page.getByRole("button", { name: "View issue" }).click();
     await page.waitForURL(/\/issues\/[\w-]+/);
-    await expect(page.locator("text=Properties")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Properties" }),
+    ).toBeVisible();
   });
 
   test("can navigate to issue detail page", async ({ page }) => {
@@ -75,7 +91,9 @@ test.describe("Issues", () => {
     await page.waitForURL(/\/issues\/[\w-]+/);
 
     // Should show Properties panel
-    await expect(page.locator("text=Properties")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Properties" }),
+    ).toBeVisible();
     // Should show breadcrumb link back to Issues
     await expect(
       page.locator("a", { hasText: "Issues" }).first(),
@@ -83,14 +101,15 @@ test.describe("Issues", () => {
   });
 
   test("can dismiss issue creation", async ({ page }) => {
-    await page.getByRole("button", { name: "New Issue" }).click();
+    await openManualCreateDialog(page);
 
     const titleInput = page.getByRole("textbox", { name: "Issue title" });
-    await expect(titleInput).toBeVisible();
 
     await page.keyboard.press("Escape");
 
     await expect(titleInput).not.toBeVisible();
-    await expect(page.getByRole("button", { name: "New Issue" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /New Issue/ }).first(),
+    ).toBeVisible();
   });
 });
