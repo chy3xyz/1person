@@ -33,6 +33,13 @@ EXIT_CODE=0
 # Cleanup: kill only services this script started
 # --------------------------------------------------------------------------
 cleanup() {
+  # The status the script is exiting with. With `set -e`, an unguarded
+  # command failure aborts the run with that command's status, and this trap
+  # must not replace it with EXIT_CODE — which is still 0 at that point.
+  # Exiting with EXIT_CODE instead made a failed run print "All checks
+  # passed" and exit 0, which is how a broken PostgreSQL preflight came
+  # through as a green `make check`.
+  local status=$?
   echo ""
   if [ "$STARTED_BACKEND" = true ] && [ -n "$BACKEND_PID" ]; then
     kill "$BACKEND_PID" 2>/dev/null && wait "$BACKEND_PID" 2>/dev/null || true
@@ -43,12 +50,16 @@ cleanup() {
     echo "    Stopped frontend (PID $FRONTEND_PID)"
   fi
   echo ""
-  if [ "$EXIT_CODE" -eq 0 ]; then
-    echo "✓ All checks passed."
-  else
+  if [ "$status" -ne 0 ]; then
     echo "✗ Checks FAILED."
+    exit "$status"
   fi
-  exit "$EXIT_CODE"
+  if [ "$EXIT_CODE" -ne 0 ]; then
+    echo "✗ Checks FAILED."
+    exit "$EXIT_CODE"
+  fi
+  echo "✓ All checks passed."
+  exit 0
 }
 trap cleanup EXIT
 

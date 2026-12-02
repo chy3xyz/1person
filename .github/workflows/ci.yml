@@ -37,6 +37,14 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: bash backend/scripts/selfhost-config.test.sh
 
+      - name: Test verification exit status
+        # `scripts/check.sh` used to report a failed run as "All checks
+        # passed" with exit 0, so a broken local verification looked green.
+        # CI never noticed because it runs the individual steps itself and
+        # never calls check.sh — this step is what keeps the script honest.
+        working-directory: ${{ github.workspace }}
+        run: bash scripts/check-exit-status.test.sh
+
       - name: Verify reserved-slugs.ts is up to date
         # Re-runs the generator and fails on any drift from the
         # checked-in TypeScript output. The Zig backend embeds the JSON
