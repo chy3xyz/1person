@@ -6,6 +6,7 @@ const zfinal = @import("zfinal");
 const server = @import("server.zig");
 const migrate_mod = @import("migrate.zig");
 const out = @import("cli/out.zig");
+const option_kinds = @import("cli/option_kinds.zig");
 const build_options = @import("build_options");
 
 const version = build_options.version;
@@ -19,9 +20,12 @@ const ServerCmd = struct {
     port: ?u16 = null,
     db_url: ?[]const u8 = null,
 
+    // `.kind = .flag` is required: zcli v0.3.x treats a string field as a
+    // positional unless the option says otherwise, and the parser only
+    // matches flags.
     pub const zcli_options = .{
         .port = .{ .help = "HTTP listen port (env: PORT, default: 8080)" },
-        .db_url = .{ .help = "Database URL (env: DATABASE_URL)" },
+        .db_url = .{ .help = "Database URL (env: DATABASE_URL)", .kind = .flag },
     };
 };
 
@@ -33,7 +37,7 @@ const MigrateCmd = struct {
     db_url: ?[]const u8 = null,
 
     pub const zcli_options = .{
-        .db_url = .{ .help = "Database URL (env: DATABASE_URL or ONEPERSON_DATABASE_URL)" },
+        .db_url = .{ .help = "Database URL (env: DATABASE_URL or ONEPERSON_DATABASE_URL)", .kind = .flag },
     };
 };
 
@@ -109,4 +113,23 @@ pub fn main(init: std.process.Init) !void {
         .migrate => try handle_migrate(parsed.value.migrate, init),
         .version => try handle_version(parsed.value.version),
     }
+}
+
+// ── tests ───────────────────────────────────────────────────────────
+
+test "every zserver string option is a flag" {
+    // A string option without `.kind = .flag` is parsed as a positional by
+    // zcli v0.3.x and stops being accepted on the command line — the
+    // `--db_url` the migration script passes is one of them.
+    try option_kinds.expectStringOptionsAreFlags(ServerCmd);
+    try option_kinds.expectStringOptionsAreFlags(MigrateCmd);
+}
+
+test "zserver migrate still accepts --db_url" {
+    const allocator = std.testing.allocator;
+    const args = [_][]const u8{ "--db_url", "postgres://example" };
+    const parsed = try zcli.parse(MigrateCmd, &args, allocator);
+    defer zcli.free(MigrateCmd, &parsed, allocator);
+
+    try std.testing.expectEqualStrings("postgres://example", parsed.db_url.?);
 }

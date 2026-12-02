@@ -7,6 +7,10 @@ test {
     _ = @import("router.zig");
     _ = @import("server.zig");
     _ = @import("middleware.zig");
+    // The two CLI entry points carry the tests that guard the command-line
+    // surface (option kinds, flag parsing).
+    _ = @import("main.zig");
+    _ = @import("cli/main.zig");
     _ = @import("middleware/ratelimit.zig");
     _ = @import("middleware/workspace.zig");
     _ = @import("auth.zig");

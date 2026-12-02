@@ -20,11 +20,18 @@ const query_mod = @import("query.zig");
 const agent_mod = @import("agent.zig");
 const update_mod = @import("update.zig");
 const out = @import("out.zig");
+const option_kinds = @import("option_kinds.zig");
 
 const version = build_options.version;
 const commit = build_options.commit;
 
 // ── command tree ────────────────────────────────────────────────────
+//
+// Every string option below carries an explicit `.kind = .flag`. zcli v0.3.x
+// classifies a `[]const u8` / `?[]const u8` field as a *positional* unless
+// the option says otherwise, and the parser only matches flags — so without
+// it `--workspace_id` and friends stop being accepted at all. The flag names
+// themselves are the field names, unchanged.
 
 const Root = struct {
     pub const zcli_help = "1Person command-line client";
@@ -62,11 +69,11 @@ const AgentCmd = struct {
     path: ?[]const u8 = null,
 
     pub const zcli_options = .{
-        .agent_id = .{ .help = "Agent UUID to configure (required)" },
-        .workspace_id = .{ .help = "Workspace UUID the agent belongs to (required)" },
-        .local_path = .{ .help = "Absolute path of the git repository the agent works in" },
+        .agent_id = .{ .help = "Agent UUID to configure (required)", .kind = .flag },
+        .workspace_id = .{ .help = "Workspace UUID the agent belongs to (required)", .kind = .flag },
+        .local_path = .{ .help = "Absolute path of the git repository the agent works in", .kind = .flag },
         .clear = .{ .help = "Remove the agent's working directory (it answers only again)" },
-        .path = .{ .help = "Config file path" },
+        .path = .{ .help = "Config file path", .kind = .flag },
     };
 };
 
@@ -75,8 +82,8 @@ const UpdateCmd = struct {
     target: ?[]const u8 = null,
 
     pub const zcli_options = .{
-        .from = .{ .help = "Release base URL (default: GitHub latest download)" },
-        .target = .{ .help = "Target binary path (default: current executable)" },
+        .from = .{ .help = "Release base URL (default: GitHub latest download)", .kind = .flag },
+        .target = .{ .help = "Target binary path (default: current executable)", .kind = .flag },
     };
 };
 
@@ -85,8 +92,8 @@ const ListCmd = struct {
     path: ?[]const u8 = null,
 
     pub const zcli_options = .{
-        .workspace_id = .{ .help = "Workspace UUID (required for agents/issues)" },
-        .path = .{ .help = "Config file path" },
+        .workspace_id = .{ .help = "Workspace UUID (required for agents/issues)", .kind = .flag },
+        .path = .{ .help = "Config file path", .kind = .flag },
     };
 };
 
@@ -94,7 +101,7 @@ const ConfigCmd = struct {
     path: ?[]const u8 = null,
 
     pub const zcli_options = .{
-        .path = .{ .help = "Config file path (default: ~/.config/1person/config.json)" },
+        .path = .{ .help = "Config file path (default: ~/.config/1person/config.json)", .kind = .flag },
     };
 };
 
@@ -105,10 +112,10 @@ const LoginCmd = struct {
     path: ?[]const u8 = null,
 
     pub const zcli_options = .{
-        .server_url = .{ .help = "Server base URL (default: http://localhost:8080)" },
-        .email = .{ .help = "Email to log in with (prompts if omitted)" },
-        .code = .{ .help = "Verification code (prompts if omitted)" },
-        .path = .{ .help = "Config file path" },
+        .server_url = .{ .help = "Server base URL (default: http://localhost:8080)", .kind = .flag },
+        .email = .{ .help = "Email to log in with (prompts if omitted)", .kind = .flag },
+        .code = .{ .help = "Verification code (prompts if omitted)", .kind = .flag },
+        .path = .{ .help = "Config file path", .kind = .flag },
     };
 };
 
@@ -119,8 +126,8 @@ const PairCmd = struct {
     path: ?[]const u8 = null,
 
     pub const zcli_options = .{
-        .workspace_id = .{ .help = "Workspace UUID to bind the daemon token to" },
-        .path = .{ .help = "Config file path" },
+        .workspace_id = .{ .help = "Workspace UUID to bind the daemon token to", .kind = .flag },
+        .path = .{ .help = "Config file path", .kind = .flag },
     };
 };
 
@@ -133,10 +140,10 @@ const DaemonCmd = struct {
     claim_ms: ?u64 = null,
 
     pub const zcli_options = .{
-        .runtime_id = .{ .help = "Runtime id this daemon services (required)" },
-        .workspace_id = .{ .help = "Workspace whose daemon token to use" },
-        .token = .{ .help = "Override daemon token (1d_...)" },
-        .path = .{ .help = "Config file path" },
+        .runtime_id = .{ .help = "Runtime id this daemon services (required)", .kind = .flag },
+        .workspace_id = .{ .help = "Workspace whose daemon token to use", .kind = .flag },
+        .token = .{ .help = "Override daemon token (1d_...)", .kind = .flag },
+        .path = .{ .help = "Config file path", .kind = .flag },
         .heartbeat_ms = .{ .help = "Heartbeat interval in ms (default 30000)" },
         .claim_ms = .{ .help = "Claim poll interval in ms (default 15000)" },
     };
@@ -278,4 +285,32 @@ pub fn main(init: std.process.Init) !void {
             out.printOut("1p {s} (commit: {s})\n", .{ version, commit });
         },
     }
+}
+
+// ── tests ───────────────────────────────────────────────────────────
+
+test "every 1p string option is a flag" {
+    // A string option without `.kind = .flag` is parsed as a positional by
+    // zcli v0.3.x and stops being accepted on the command line.
+    try option_kinds.expectStringOptionsAreFlags(Root);
+}
+
+test "1p daemon still accepts its string flags" {
+    // zcli's comptime meta() blows the default branch quota on this tree.
+    @setEvalBranchQuota(20000);
+    const allocator = std.testing.allocator;
+    const args = [_][]const u8{
+        "daemon",
+        "--runtime_id",  "r1",
+        "--workspace_id", "w1",
+        "--token",        "t1",
+        "--path",         "/tmp/1p-config.json",
+    };
+    const parsed = try zcli.parse(Root, &args, allocator);
+    defer zcli.free(Root, &parsed, allocator);
+
+    try std.testing.expectEqualStrings("r1", parsed.value.daemon.runtime_id.?);
+    try std.testing.expectEqualStrings("w1", parsed.value.daemon.workspace_id.?);
+    try std.testing.expectEqualStrings("t1", parsed.value.daemon.token.?);
+    try std.testing.expectEqualStrings("/tmp/1p-config.json", parsed.value.daemon.path.?);
 }
