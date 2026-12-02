@@ -23,6 +23,7 @@ const SqlParam = zfinal.SqlParam;
 const Config = @import("../../config.zig").Config;
 const deps = @import("../../deps.zig");
 const realtime = @import("../../modules/realtime/service.zig");
+const attachment = @import("../../modules/attachment/service.zig");
 const model = @import("model.zig");
 const common_mem = @import("../../common/mem.zig");
 const common_ctx = @import("../../common/ctx.zig");
@@ -594,6 +595,12 @@ pub fn sendChatMessage(ctx: *zfinal.Context) !void {
             &[_]SqlParam{ .{ .text = task_id }, .{ .text = message_id } },
         );
 
+        // The client uploaded the files against the session and passed their
+        // ids here; link them to the message they were sent with.
+        for (req.attachment_ids) |aid| {
+            try attachment.setChatMessageId(aid, message_id, workspace_id, session_id);
+        }
+
         try d.execParams(
             "UPDATE chat_session SET updated_at = now() WHERE id = $1::uuid",
             &[_]SqlParam{.{ .text = session_id }},
@@ -652,6 +659,12 @@ pub fn sendChatMessage(ctx: *zfinal.Context) !void {
             .elapsed_ms = -1,
         };
         try messages.append(memAlloc(), msg_entry);
+
+        // The client uploaded the files against the session and passed their
+        // ids here; link them to the message they were sent with.
+        for (req.attachment_ids) |aid| {
+            try attachment.setChatMessageId(aid, message_id, workspace_id, session_id);
+        }
 
         const task_entry = model.ChatTaskEntry{
             .id = try memDup(task_id),

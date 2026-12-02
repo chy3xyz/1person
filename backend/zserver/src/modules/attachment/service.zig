@@ -31,6 +31,7 @@ pub const AttachmentEntry = model.AttachmentEntry;
 pub const listForIssue = listForIssueImpl;
 pub const listForComment = listForCommentImpl;
 pub const setCommentId = setCommentIdImpl;
+pub const setChatMessageId = setChatMessageIdImpl;
 
 const log = std.log.scoped(.attachment_service);
 
@@ -601,6 +602,41 @@ pub fn setCommentIdImpl(attachment_id: []const u8, comment_id: []const u8, works
     }
 }
 
+/// Bind an attachment to the chat message that references it.
+///
+/// The chat send endpoint takes `attachment_ids` and the attachment row
+/// carries `chat_message_id`, but nothing ever wrote the column — the
+/// attachment stayed linked to the session only, so a message could not be
+/// traced back to the files it was sent with.
+pub fn setChatMessageIdImpl(
+    attachment_id: []const u8,
+    message_id: []const u8,
+    workspace_id: []const u8,
+    chat_session_id: []const u8,
+) !void {
+    if (model.borrowDb()) |db| {
+        defer deps.releaseBack(db);
+        try db.execParams(
+            "UPDATE attachment SET chat_message_id = $1::uuid " ++
+                "WHERE id = $2::uuid AND workspace_id = $3::uuid AND chat_session_id = $4::uuid",
+            &[_]SqlParam{
+                .{ .text = message_id },
+                .{ .text = attachment_id },
+                .{ .text = workspace_id },
+                .{ .text = chat_session_id },
+            },
+        );
+    } else {
+        try memInit();
+        try mem_mutex.lock(zfinal.io_instance.io);
+        defer mem_mutex.unlock(zfinal.io_instance.io);
+
+        const entry_ptr = mem_attachments.?.getPtr(attachment_id) orelse return;
+        if (!std.mem.eql(u8, entry_ptr.workspace_id, workspace_id)) return;
+        if (!std.mem.eql(u8, entry_ptr.chat_session_id, chat_session_id)) return;
+        entry_ptr.chat_message_id = try memDup(message_id);
+    }
+}
 
 // ──────────────────────────────────────────────────────────────────────
 // Handlers
