@@ -174,12 +174,12 @@ pub fn commentExistsInWorkspace(comment_id: []const u8, workspace_id: []const u8
 }
 
 /// `SELECT 1 FROM chat_session WHERE id = $1::uuid AND workspace_id = $2::uuid
-/// AND created_by = $3::uuid`.
+/// AND creator_id = $3::uuid`.
 pub fn chatSessionForUser(session_id: []const u8, user_id: []const u8, workspace_id: []const u8) bool {
     const d = borrowDb() orelse return true;
     defer deps.releaseBack(d);
     var rs = d.queryParams(
-        "SELECT 1 FROM chat_session WHERE id = $1::uuid AND workspace_id = $2::uuid AND created_by = $3::uuid",
+        "SELECT 1 FROM chat_session WHERE id = $1::uuid AND workspace_id = $2::uuid AND creator_id = $3::uuid",
         &[_]SqlParam{
             .{ .text = session_id },
             .{ .text = workspace_id },

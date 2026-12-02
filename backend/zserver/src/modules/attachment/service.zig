@@ -44,52 +44,135 @@ fn drainBody(ctx: *zfinal.Context) void {
     if (ctx.getBodyText()) |b| ctx.allocator.free(b) else |_| {}
 }
 
-/// Parse the multipart request body and return an owned copy of the file
-/// uploaded under `field`, or null when absent.
+/// The multipart request: the uploaded file plus the plain form fields that
+/// came with it.
 ///
-/// `ctx.getFiles()` cannot be used here. It finds the Content-Type by walking
-/// the raw header block off the request reader, and zfinal's own `Context`
-/// phase contract documents that `req.iterateHeaders()` panics once the body
-/// has been read — the handler is past P1 by then. A multipart upload panics
-/// the whole server on every attempt, which is why attachments could never be
-/// uploaded at all. zfinal does cache request headers at dispatch
-/// (`cacheHeaders`, the same snapshot backing `ctx.getHeader`), so read
-/// Content-Type through that instead.
+/// A multipart request carries its fields as parts of the body, not as query
+/// parameters, and the request body may only be read once — so the file and
+/// the fields have to come out of the same read.
+const UploadedForm = struct {
+    allocator: std.mem.Allocator,
+    files: std.ArrayList(zfinal.UploadFile),
+    fields: std.ArrayList(Field),
+
+    const Field = struct { name: []const u8, value: []const u8 };
+
+    fn deinit(self: *UploadedForm) void {
+        for (self.files.items) |*f| f.deinit();
+        self.files.deinit(self.allocator);
+        for (self.fields.items) |f| {
+            self.allocator.free(f.name);
+            self.allocator.free(f.value);
+        }
+        self.fields.deinit(self.allocator);
+    }
+
+    /// The file uploaded under `name`, or null when the request has none.
+    /// The returned file is owned by the form — do not deinit it.
+    fn file(self: *const UploadedForm, name: []const u8) ?zfinal.UploadFile {
+        for (self.files.items) |f| {
+            if (std.mem.eql(u8, f.field_name, name)) return f;
+        }
+        return null;
+    }
+
+    /// The plain form field `name`, or null when the request has none.
+    fn field(self: *const UploadedForm, name: []const u8) ?[]const u8 {
+        for (self.fields.items) |f| {
+            if (std.mem.eql(u8, f.name, name)) return f.value;
+        }
+        return null;
+    }
+};
+
+/// Read the multipart request body once and pull the uploaded files and the
+/// plain form fields out of it. Returns null when the request is not a
+/// multipart upload.
+///
+/// The body is read through zfinal's `ctx.getBodyText()`, which goes through
+/// the framework's reader: it honours `Expect: 100-continue` and it enforces
+/// the "body once per request" contract. Reading the raw request instead
+/// tripped std.http.Server's asserts — `expect == null` killed the whole
+/// server for any client that sent `Expect: 100-continue`, and "may only be
+/// called once" killed it for a second read of the same body.
 ///
 /// This mirrors what the Go server does in one line —
-/// `r.ParseMultipartForm(...)` then `r.FormFile("file")`: Go reads
-/// Content-Type from the already-parsed request, never from the raw reader at
-/// handler time.
-fn takeUploadedFile(ctx: *zfinal.Context, field: []const u8) !?zfinal.UploadFile {
+/// `r.ParseMultipartForm(...)` then `r.FormFile("file")`: Go puts the file
+/// and the plain fields into one form, and so does this.
+fn readUploadedForm(ctx: *zfinal.Context) !?UploadedForm {
     const content_type = ctx.getHeader("content-type") orelse return null;
     if (!std.mem.startsWith(u8, content_type, "multipart/form-data")) return null;
 
-    var read_buf: [4096]u8 = undefined;
-    const body = try ctx.req.readerExpectNone(&read_buf).allocRemaining(
-        ctx.allocator,
-        std.Io.Limit.limited(ctx.max_body_size),
-    );
+    const body = try ctx.getBodyText();
     defer ctx.allocator.free(body);
 
     var parser = try zfinal.MultipartParser.init(ctx.allocator, content_type);
-    var files = try parser.parse(body);
-    defer {
-        for (files.items) |*f| f.deinit();
-        files.deinit(ctx.allocator);
-    }
+    var form = UploadedForm{
+        .allocator = ctx.allocator,
+        .files = try parser.parse(body),
+        .fields = .empty,
+    };
+    errdefer form.deinit();
+    try parseMultipartFields(ctx.allocator, body, parser.boundary, &form.fields);
+    return form;
+}
 
-    for (files.items) |f| {
-        if (!std.mem.eql(u8, f.field_name, field)) continue;
-        return zfinal.UploadFile{
-            .field_name = try ctx.allocator.dupe(u8, f.field_name),
-            .filename = try ctx.allocator.dupe(u8, f.filename),
-            .content_type = try ctx.allocator.dupe(u8, f.content_type),
-            .size = f.size,
-            .data = try ctx.allocator.dupe(u8, f.data),
-            .allocator = ctx.allocator,
-        };
+/// Collect the plain (non-file) form fields of a multipart body.
+///
+/// zfinal's MultipartParser keeps the file parts only, so the plain fields
+/// have to be read here. A plain part is one whose Content-Disposition
+/// carries a `name` but no `filename`; its content is the value.
+fn parseMultipartFields(
+    allocator: std.mem.Allocator,
+    body: []const u8,
+    boundary: []const u8,
+    out: *std.ArrayList(UploadedForm.Field),
+) !void {
+    const marker = try std.fmt.allocPrint(allocator, "--{s}", .{boundary});
+    defer allocator.free(marker);
+
+    var pos: usize = 0;
+    while (std.mem.indexOf(u8, body[pos..], marker)) |found| {
+        var part_start = pos + found + marker.len;
+        if (part_start + 2 <= body.len and body[part_start] == '\r' and body[part_start + 1] == '\n') {
+            part_start += 2;
+        } else if (part_start < body.len and body[part_start] == '\n') {
+            part_start += 1;
+        }
+        // The closing marker ("--boundary--") ends the body.
+        if (part_start + 2 <= body.len and std.mem.startsWith(u8, body[part_start..], "--")) break;
+
+        const headers_end = std.mem.indexOf(u8, body[part_start..], "\r\n\r\n") orelse break;
+        const headers = body[part_start .. part_start + headers_end];
+        const content_start = part_start + headers_end + 4;
+
+        const next = std.mem.indexOf(u8, body[content_start..], marker) orelse break;
+        var content_end = content_start + next;
+        if (content_end >= 2 and body[content_end - 2] == '\r' and body[content_end - 1] == '\n') {
+            content_end -= 2;
+        }
+
+        // A part that carries a filename is a file, not a field.
+        if (std.mem.indexOf(u8, headers, "filename=") == null) {
+            if (multipartFieldName(headers)) |name| {
+                try out.append(allocator, .{
+                    .name = try allocator.dupe(u8, name),
+                    .value = try allocator.dupe(u8, body[content_start..content_end]),
+                });
+            }
+        }
+
+        pos = content_start + next;
     }
-    return null;
+}
+
+/// The `name` of a multipart part's Content-Disposition header.
+fn multipartFieldName(headers: []const u8) ?[]const u8 {
+    const name_prefix = "name=\"";
+    const start = std.mem.indexOf(u8, headers, name_prefix) orelse return null;
+    const value_start = start + name_prefix.len;
+    const end = std.mem.indexOfScalarPos(u8, headers, value_start, '"') orelse return null;
+    return headers[value_start..end];
 }
 
 var g_cfg: ?*const Config = null;
@@ -404,6 +487,31 @@ fn uuidFromString(s: []const u8) ?[]const u8 {
     return null;
 }
 
+/// Resolve a workspace slug to its id, normalised to 32 hex characters in
+/// `buf`. Returns null when the slug is unknown or the database is gone.
+fn resolveWorkspaceIdBySlug(buf: []u8, slug: []const u8) ?[]const u8 {
+    const workspace_model = @import("../workspace/model.zig");
+    const resolved = workspace_model.resolveSlug(std.heap.page_allocator, slug) orelse return null;
+    defer std.heap.page_allocator.free(resolved);
+    return copyUuidHex(buf, resolved);
+}
+
+/// Copy a UUID (32 hex characters, or 36 with hyphens) into `buf` as 32 hex
+/// characters. Returns null when the input is not a UUID.
+fn copyUuidHex(buf: []u8, s: []const u8) ?[]const u8 {
+    if (buf.len < 32) return null;
+    var i: usize = 0;
+    for (s) |c| {
+        if (c == '-') continue;
+        if (!std.ascii.isHex(c)) return null;
+        if (i >= 32) return null;
+        buf[i] = c;
+        i += 1;
+    }
+    if (i != 32) return null;
+    return buf[0..32];
+}
+
 fn resolveActor(user_id: []const u8) struct { uploader_type: []const u8, uploader_id: []const u8 } {
     return .{ .uploader_type = "member", .uploader_id = user_id };
 }
@@ -493,6 +601,7 @@ pub fn setCommentIdImpl(attachment_id: []const u8, comment_id: []const u8, works
     }
 }
 
+
 // ──────────────────────────────────────────────────────────────────────
 // Handlers
 // ──────────────────────────────────────────────────────────────────────
@@ -507,6 +616,13 @@ pub fn uploadFile(ctx: *zfinal.Context) !void {
         return;
     };
 
+    // Workspace resolution mirrors the workspace middleware: id by header,
+    // id by query, slug by header, slug by query. The web client sends only
+    // X-Workspace-Slug (see `authHeaders` in the frontend API client) and
+    // never X-Workspace-ID, so resolving the id sources alone left every
+    // upload without a workspace — no attachment row, and a download link
+    // that can never resolve.
+    var slug_id_buf: [32]u8 = undefined;
     const maybe_workspace_id = blk: {
         const from_header = ctx.getHeader("X-Workspace-ID");
         if (from_header) |id| {
@@ -516,8 +632,26 @@ pub fn uploadFile(ctx: *zfinal.Context) !void {
         if (from_query) |id| {
             if (id.len > 0) break :blk uuidFromString(id);
         }
+        const from_slug_header = ctx.getHeader("X-Workspace-Slug");
+        if (from_slug_header) |slug| {
+            if (slug.len > 0) break :blk resolveWorkspaceIdBySlug(&slug_id_buf, slug);
+        }
+        const from_slug_query = try ctx.getPara("workspace_slug");
+        if (from_slug_query) |slug| {
+            if (slug.len > 0) break :blk resolveWorkspaceIdBySlug(&slug_id_buf, slug);
+        }
         break :blk null;
     };
+
+    // Read the multipart body once: it carries the file and the plain fields
+    // (issue_id, comment_id, chat_session_id) together, and the body may only
+    // be read once per request.
+    var form = (try readUploadedForm(ctx)) orelse {
+        ctx.res_status = .bad_request;
+        try ctx.renderJson(.{ .@"error" = "expected a multipart/form-data upload" });
+        return;
+    };
+    defer form.deinit();
 
     var issue_id: ?[]const u8 = null;
     var comment_id: ?[]const u8 = null;
@@ -530,7 +664,7 @@ pub fn uploadFile(ctx: *zfinal.Context) !void {
             return;
         }
 
-        if (try ctx.getPara("issue_id")) |raw| {
+        if (form.field("issue_id") orelse (try ctx.getPara("issue_id"))) |raw| {
             if (raw.len > 0) {
                 const parsed = uuidFromString(raw) orelse {
                     ctx.res_status = .bad_request;
@@ -545,7 +679,7 @@ pub fn uploadFile(ctx: *zfinal.Context) !void {
                 issue_id = parsed;
             }
         }
-        if (try ctx.getPara("comment_id")) |raw| {
+        if (form.field("comment_id") orelse (try ctx.getPara("comment_id"))) |raw| {
             if (raw.len > 0) {
                 const parsed = uuidFromString(raw) orelse {
                     ctx.res_status = .bad_request;
@@ -560,7 +694,7 @@ pub fn uploadFile(ctx: *zfinal.Context) !void {
                 comment_id = parsed;
             }
         }
-        if (try ctx.getPara("chat_session_id")) |raw| {
+        if (form.field("chat_session_id") orelse (try ctx.getPara("chat_session_id"))) |raw| {
             if (raw.len > 0) {
                 const parsed = uuidFromString(raw) orelse {
                     ctx.res_status = .bad_request;
@@ -577,12 +711,12 @@ pub fn uploadFile(ctx: *zfinal.Context) !void {
         }
     }
 
-    var file = try takeUploadedFile(ctx, "file") orelse {
+    // The file is owned by the form — do not deinit it here.
+    const file = form.file("file") orelse {
         ctx.res_status = .bad_request;
         try ctx.renderJson(.{ .@"error" = "missing file field" });
         return;
     };
-    defer file.deinit();
 
     const content_type = detectContentType(file.filename, file.content_type);
     const id = try generateId(allocator, file.filename);
@@ -689,19 +823,19 @@ pub fn uploadFile(ctx: *zfinal.Context) !void {
     }
 
     // No workspace context (e.g. avatar upload) — upload directly.
-    var file2 = try takeUploadedFile(ctx, "file") orelse {
-        ctx.res_status = .bad_request;
-        try ctx.renderJson(.{ .@"error" = "missing file field" });
-        return;
-    };
-    defer file2.deinit();
-    const id2 = try generateId(allocator, file2.filename);
-    const url2 = try buildAttachmentURL(id2, allocator);
+    //
+    // The request body was already consumed above, and it may only be read
+    // once: std.http.Server's `readerExpectNone` asserts that, so the second
+    // read panicked and took the whole server process down with it — every
+    // upload that reached this branch killed the backend for all of its
+    // clients. The file is already parsed and already written to disk under
+    // `id`, so reuse both instead of reading the body again.
+    const url2 = try buildAttachmentURL(id, allocator);
     ctx.res_status = .ok;
     try ctx.renderJson(.{
-        .id = id2,
+        .id = id,
         .url = url2,
-        .filename = file2.filename,
+        .filename = file.filename,
     });
 }
 
