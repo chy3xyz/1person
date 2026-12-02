@@ -45,6 +45,12 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: bash scripts/check-exit-status.test.sh
 
+      - name: Test verification cleanup
+        # The same script used to stop its services with a bare `kill`,
+        # which left the `next dev` child running and hung the cleanup.
+        working-directory: ${{ github.workspace }}
+        run: bash scripts/check-cleanup.test.sh
+
       - name: Verify reserved-slugs.ts is up to date
         # Re-runs the generator and fails on any drift from the
         # checked-in TypeScript output. The Zig backend embeds the JSON

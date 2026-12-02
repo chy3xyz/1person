@@ -23,6 +23,9 @@ set +a
 # shellcheck disable=SC1091
 . scripts/local-env.sh
 
+# shellcheck disable=SC1091
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/stop-tree.sh"
+
 BACKEND_PID=""
 FRONTEND_PID=""
 STARTED_BACKEND=false
@@ -41,12 +44,16 @@ cleanup() {
   # through as a green `make check`.
   local status=$?
   echo ""
+  # Stop the whole process tree, not just the direct child: `pnpm run
+  # dev:web` ignores SIGTERM in some setups and leaves `next dev` running,
+  # which made the old `kill` + `wait` hang here forever and left port
+  # 3000 occupied for the next run.
   if [ "$STARTED_BACKEND" = true ] && [ -n "$BACKEND_PID" ]; then
-    kill "$BACKEND_PID" 2>/dev/null && wait "$BACKEND_PID" 2>/dev/null || true
+    stop_tree "$BACKEND_PID" 10
     echo "    Stopped backend (PID $BACKEND_PID)"
   fi
   if [ "$STARTED_FRONTEND" = true ] && [ -n "$FRONTEND_PID" ]; then
-    kill "$FRONTEND_PID" 2>/dev/null && wait "$FRONTEND_PID" 2>/dev/null || true
+    stop_tree "$FRONTEND_PID" 10
     echo "    Stopped frontend (PID $FRONTEND_PID)"
   fi
   echo ""
