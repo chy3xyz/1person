@@ -5,10 +5,50 @@
     .minimum_zig_version = "0.17.1",
 
     .dependencies = .{
-        // Framework deps via Zig package manager (git URL + content hash).
+        // Framework deps via Zig package manager (release-asset URL + content hash).
+        //
+        // The URLs point at the upstream GitHub *release assets* rather than at
+        // `git+https://` remotes. That is not a style choice: Zig's package
+        // manager reaches a git dependency through GitHub's git smart-HTTP
+        // endpoint, which is the most failure-prone hop in the whole build
+        // (ziglang/zig#19878 breaks TLS through an HTTP proxy,
+        // ziglang/zig#25120 adds no retry, and a plain `git clone` of the
+        // same repo works). A release asset is a plain HTTPS file download, so
+        // the package manager never touches smart-HTTP for these two
+        // packages.
+        //
+        // It does not remove the hop entirely: zfinal's own manifest still
+        // declares `zent` as a `git+https://` remote, so the transitive
+        // resolution still goes through smart-HTTP. That is why
+        // `scripts/prefetch-deps.sh` stays and still handles the git form —
+        // it seeds the whole closure, zent included, into the cache.
+        //
+        // The content hash is unchanged by the transport: Zig hashes the
+        // unpacked tree (paths + file contents, filtered by the package's own
+        // `.paths`), not the transport and not the archive bytes. The upstream
+        // release tarballs are produced with `git archive --prefix="<name>-<version>/"`
+        // and neither zfinal nor zcli ships a `.gitattributes`, so the release
+        // tarball and the tag archive are the same tree and carry the same
+        // hash.
+        //
         // Bump with:
-        //   zig fetch 'git+https://github.com/chy3xyz/<repo>?ref=<tag>#<commit>'
+        //   zig fetch 'https://github.com/chy3xyz/<repo>/releases/download/<tag>/<repo>-v<version>.tar.gz'
         // then paste .url / .hash below (avoid --save: it may write .path by mistake).
+        //
+        // On a network where GitHub is not reachable at all, run
+        // `bash backend/zserver/scripts/prefetch-deps.sh` first: it seeds the
+        // global package cache with the same trees, so `zig build` resolves
+        // everything offline.
+        //
+        // zfinal v0.28.13 moves its peer data layer zent from v0.97.4 to
+        // v0.97.6. The zent bump needs no zfinal source change and zserver
+        // keeps zent switched off (`.@"enable-zent" = false` in build.zig),
+        // so the zent package is never compiled — but it is still resolved by
+        // the package manager, so it is part of the prefetch closure.
+        //
+        // zfinal v0.28.13 also publishes the release source tarball
+        // (`zfinal-vX.Y.Z.tar.gz`) that the URL above points at, which is what
+        // makes a non-git pin possible in the first place.
         //
         // zfinal v0.28.12 moves the toolchain floor to Zig 0.17.1 (a
         // bug-fix release) and carries the upstream fix for zig#25017: the
@@ -65,13 +105,17 @@
         // body did not fit, so every response over roughly 16 KB reached
         // the client undecodable.
         .zfinal = .{
-            .url = "git+https://github.com/chy3xyz/zfinal?ref=v0.28.12#9398b2f35abd2a9dfc0fadbc13122f0d0a2f2b03",
-            .hash = "zfinal-0.28.12-6AOMdUrXcQDSrOGbVjhfYJw3dv5CoDMaB4rrm8jwMVAY",
+            .url = "https://github.com/chy3xyz/zfinal/releases/download/v0.28.13/zfinal-v0.28.13.tar.gz",
+            .hash = "zfinal-0.28.13-6AOMdaTfcQBmInrWzsmgu_s3POSXdspAk0jF6DA1WuX-",
         },
-        // Tip of v0.2.0 + 2 commits (no matching tag); pin by commit.
+        // zcli v0.3.1 is the first tagged release since v0.2.0. It adds the
+        // built-in `--help` handling — the parse now fails with
+        // `error.HelpRequested` instead of `UnknownFlag`, so the CLI has to
+        // render the help itself — and the release source tarball the URL
+        // above points at. `parse` / `free` keep their v0.2.0 signatures.
         .zcli = .{
-            .url = "git+https://github.com/chy3xyz/zcli#3c466eeb4c5c4644e2f96db124235e3e79fd04d5",
-            .hash = "zcli-0.2.0-CR5cGSiNAACHeulKURcsDqFP7ce0T4In4oInViqE-Ps2",
+            .url = "https://github.com/chy3xyz/zcli/releases/download/v0.3.1/zcli-v0.3.1.tar.gz",
+            .hash = "zcli-0.3.1-CR5cGZHkAABEWaPOIWgIjWP9I01RqXxhqqpabWzAaA6v",
         },
     },
 

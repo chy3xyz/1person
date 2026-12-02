@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Seed the Zig global package cache with zserver's pinned dependencies
-# without going through GitHub's git smart-HTTP endpoint.
+# without depending on a working direct download from the package manager.
 #
 # Usage:
 #   bash backend/zserver/scripts/prefetch-deps.sh [zig-prefix]
@@ -8,57 +8,75 @@
 #
 # Why this exists
 # ---------------
-# Zig's package manager reaches a git dependency through GitHub's smart-HTTP
-# endpoint, and two upstream defects make that path unreliable:
+# Zig's package manager downloads a dependency over `std.http.Client`, which
+# has two upstream defects that make the download itself unreliable:
 #
 #   1. `std.http.Client` does not upgrade the proxy CONNECT tunnel to TLS
 #      (ziglang/zig#19878), so an `https://` dependency through an HTTP proxy
 #      reaches the origin in cleartext and comes back as
 #      `400 The plain HTTP request was sent to HTTPS port`.
 #   2. The package manager does not retry (ziglang/zig#25120 was closed
-#      without merging), so one transient reset on the `info/refs` capability
-#      discovery takes the whole build down.
+#      without merging), so one transient reset takes the whole build down.
 #
-# Both surface as:
+# A git dependency additionally goes through GitHub's git smart-HTTP
+# capability discovery, which fails with
 #
 #   error: unable to discover remote git server capabilities: HttpConnectionClosing
 #
+# The manifest pins the upstream *release assets* (a plain HTTPS file
+# download) instead of git remotes, so zfinal/zcli no longer go through
+# smart-HTTP. zfinal's own `zent` dependency is still a `git+https://`
+# remote, so the hop is not gone entirely — which is exactly why this script
+# has to keep handling the git form. It also removes one failure mode but
+# not the download itself, and a network that needs a proxy still breaks the
+# package manager.
+#
 # The workaround is to fetch the dependency *trees* with a proxy-aware tool
 # (curl honours `https_proxy` / `HTTPS_PROXY`, which the Zig package manager
-# does not use for the git transport) and let Zig hash them locally. The
-# package hash covers the unpacked tree, not the transport, so a tarball of
-# the tree produces the very same hash as the git URL — the manifest in
-# build.zig.zon does not change.
+# does not use) and let Zig hash them locally. The package hash covers the
+# unpacked tree, not the transport, so a tarball of the tree produces the very
+# same hash as the remote URL — the manifest in build.zig.zon does not change.
 #
 # Once a package is in the global cache under its hash, `zig build` unpacks it
 # from there and never touches the network.
 #
-# The tree is taken from GitHub's archive endpoint at the *commit* the
-# manifest pins, not at a tag: a tag and a commit are different trees, and
-# only the commit-SHA archive reproduces the git-based hash byte for byte.
-# Two hosts serve that tree — codeload.github.com (where the /archive/ URL
-# redirects to) and github.com itself — and the script tries both, because
-# one of them being unreachable is a common way for the build to break.
+# Two manifest forms are handled:
+#
+#   * A release asset: `https://github.com/OWNER/REPO/releases/download/TAG/ASSET`.
+#     The tag archive on codeload.github.com and the release asset are the
+#     same tree (upstream builds the asset with `git archive` and ships no
+#     `.gitattributes`), so both produce the same hash.
+#   * A git remote: `git+https://github.com/OWNER/REPO[?ref=TAG]#COMMIT`.
+#     Here the tree is taken from GitHub's archive endpoint at the *commit*
+#     the manifest pins, not at a tag: a tag and a commit are different trees,
+#     and only the commit-SHA archive reproduces the git-based hash byte for
+#     byte.
+#
+# In both cases two hosts are tried, because one of them being unreachable is
+# a common way for the build to break: codeload.github.com (which stays up
+# when github.com does not) and github.com itself.
 #
 # Two details make the difference between a cache entry `zig build` can use
 # and one it silently rejects:
 #
 #   * The archive has to be flattened before it is handed to `zig fetch`.
-#     GitHub wraps every file in `OWNER-REPO-COMMIT/`, and `zig fetch` keeps
-#     that wrapper: it writes the cache tarball as
-#     `<hash>/OWNER-REPO-COMMIT/<files>`. When `zig build` unpacks that later,
-#     the tar reader finds a single top-level directory (`<hash>`), looks for
-#     `build.zig.zon` directly inside it, does not find it — the package is
-#     one level too deep — and treats the package as a "naked" one. The
-#     content hash then comes out in the `N-V-__8AA...` form instead of the
-#     `name-version-digest` form the manifest declares, and the build fails
-#     with "hash mismatch" even though the tree is correct. Flattening the
-#     archive first yields the `<hash>/<files>` layout the cache expects.
+#     Both archive forms wrap every file in a single directory
+#     (`zfinal-0.28.13/`, `OWNER-REPO-COMMIT/`), and `zig fetch` keeps that
+#     wrapper: it writes the cache tarball as `<hash>/<wrapper>/<files>`.
+#     When `zig build` unpacks that later, the tar reader finds a single
+#     top-level directory (`<hash>`), looks for `build.zig.zon` directly
+#     inside it, does not find it — the package is one level too deep — and
+#     treats the package as a "naked" one. The content hash then comes out in
+#     the `N-V-__8AA...` form instead of the `name-version-digest` form the
+#     manifest declares, and the build fails with "hash mismatch" even though
+#     the tree is correct. Flattening the archive first yields the
+#     `<hash>/<files>` layout the cache expects.
 #   * macOS `tar` writes `._*` AppleDouble sidecars into the tree it creates,
 #     which changes the content hash. `COPYFILE_DISABLE=1` keeps them out.
 #
 # Every download is hash-checked against the manifest before it is accepted,
-# so a tampered or truncated archive can never enter the cache.
+# so a tampered or truncated archive can never enter the cache, and a host
+# that serves a different tree loses to the next candidate host.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -100,8 +118,8 @@ echo "==> global package cache: ${GLOBAL_CACHE_DIR}/p"
 # The dependency blocks look like:
 #
 #     .zfinal = .{
-#         .url = "git+https://github.com/chy3xyz/zfinal?ref=v0.28.12#9398b2f...",
-#         .hash = "zfinal-0.28.12-6AOMdUrXcQDSrOGbVjhfYJw3dv5CoDMaB4rrm8jwMVAY",
+#         .url = "https://github.com/chy3xyz/zfinal/releases/download/v0.28.13/zfinal-v0.28.13.tar.gz",
+#         .hash = "zfinal-0.28.13-6AOMdaTfcQBmInrWzsmgu_s3POSXdspAk0jF6DA1WuX-",
 #     },
 #
 # The `.dependencies = .{` header itself matches the block pattern; it is
@@ -127,30 +145,66 @@ read_deps() {
   ' "${zon}"
 }
 
-# Candidate download URLs for a pinned commit, most reliable first:
+# Candidate download URLs for a pinned dependency, most reliable first.
 #
-#   codeload.github.com — the host GitHub's /archive/ endpoint redirects to.
-#                         Reachable even when github.com itself is not.
-#   github.com/archive  — the public archive endpoint.
+# Two manifest forms are supported:
 #
-# Both serve the same tree for the same commit, so the hash check accepts
-# either.
+#   https://github.com/OWNER/REPO/releases/download/TAG/ASSET
+#       The upstream release asset — a plain HTTPS file download. Two hosts
+#       serve the very same tree:
+#         codeload.github.com/OWNER/REPO/tar.gz/TAG — the tag archive.
+#           Listed first because it stays reachable when github.com itself is
+#           not, which is the common failure this script exists for.
+#         github.com/OWNER/REPO/releases/download/TAG/ASSET — the asset the
+#           manifest actually points at.
+#       Both carry the same content hash: Zig hashes the unpacked tree
+#       (paths + file contents, filtered by the package's own `.paths`), and
+#       upstream builds the release asset with `git archive` while shipping no
+#       `.gitattributes`, so the asset and the tag archive are the same tree.
 #
-# git+https://github.com/OWNER/REPO[?ref=TAG]#COMMIT
+#   git+https://github.com/OWNER/REPO[?ref=TAG]#COMMIT
+#       A git remote. The tree comes from GitHub's archive endpoint at the
+#       *commit* the manifest pins, not at a tag: a tag and a commit are
+#       different trees, and only the commit-SHA archive reproduces the
+#       git-based hash byte for byte.
+#
+# Every candidate is hash-checked before it is accepted, so a host that serves
+# a different tree simply loses to the next candidate instead of poisoning
+# the cache.
 tarball_urls_for() {
   local url="$1"
-  local rest="${url#git+https://}"
-  local repo="${rest%%#*}"
-  local commit="${rest##*#}"
-  local owner_repo="${repo%%\?*}"
-  if [[ "${owner_repo}" != github.com/* ]]; then
-    return 1
-  fi
-  local path="${owner_repo#github.com/}"
-  local owner="${path%%/*}"
-  local name="${path#*/}"
-  printf 'https://codeload.github.com/%s/%s/tar.gz/%s\n' "${owner}" "${name}" "${commit}"
-  printf 'https://%s/archive/%s.tar.gz\n' "${owner_repo}" "${commit}"
+
+  case "${url}" in
+    https://github.com/*/releases/download/*)
+      if [[ ! "${url}" =~ ^https://github\.com/([^/]+)/([^/]+)/releases/download/([^/]+)/(.+)$ ]]; then
+        return 1
+      fi
+      local owner="${BASH_REMATCH[1]}"
+      local name="${BASH_REMATCH[2]}"
+      local tag="${BASH_REMATCH[3]}"
+      local asset="${BASH_REMATCH[4]}"
+      printf 'https://codeload.github.com/%s/%s/tar.gz/%s\n' "${owner}" "${name}" "${tag}"
+      printf 'https://github.com/%s/%s/releases/download/%s/%s\n' "${owner}" "${name}" "${tag}" "${asset}"
+      return 0
+      ;;
+    git+https://*)
+      local rest="${url#git+https://}"
+      local repo="${rest%%#*}"
+      local commit="${rest##*#}"
+      local owner_repo="${repo%%\?*}"
+      if [[ "${owner_repo}" != github.com/* ]]; then
+        return 1
+      fi
+      local path="${owner_repo#github.com/}"
+      local owner="${path%%/*}"
+      local name="${path#*/}"
+      printf 'https://codeload.github.com/%s/%s/tar.gz/%s\n' "${owner}" "${name}" "${commit}"
+      printf 'https://%s/archive/%s.tar.gz\n' "${owner_repo}" "${commit}"
+      return 0
+      ;;
+  esac
+
+  return 1
 }
 
 # cache_entry_root <tarball>
@@ -216,15 +270,15 @@ CHILD_ZON_FILE=""
 prefetch_one() {
   local url="$1"
   local want_hash="$2"
-  local candidates tarball_url tmp_tarball got_hash extract_dir tree_root flat_tarball root
+  local candidates tmp_tarball got_hash extract_dir tree_root flat_tarball root
   local cache_tarball="${GLOBAL_CACHE_DIR}/p/${want_hash}.tar.gz"
-  local attempt=0 candidate
+  local attempt=0 candidate last_error=""
 
   CHILD_ZON_FILE=""
 
   candidates="$(tarball_urls_for "${url}")" || {
     echo "    SKIP     ${url}" >&2
-    echo "             (not a github.com git dependency; zig build will fetch it)" >&2
+    echo "             (not a supported github.com dependency form; zig build will fetch it)" >&2
     return 0
   }
 
@@ -249,8 +303,11 @@ prefetch_one() {
     rm -f "${cache_tarball}"
   fi
 
-  tarball_url=""
-  tmp_tarball=""
+  # Try every candidate host. A candidate that cannot be downloaded, cannot be
+  # unpacked, or yields a different tree is skipped: only a candidate whose
+  # content hash equals the manifest's is accepted. That keeps a host that
+  # serves a subtly different archive (a tag archive vs. the release asset,
+  # say) from poisoning the cache.
   while IFS= read -r candidate; do
     [[ -n "${candidate}" ]] || continue
     attempt=$((attempt + 1))
@@ -264,83 +321,84 @@ prefetch_one() {
     # an error, so without --connect-timeout / --max-time / --speed-limit
     # curl can sit on a dead socket forever instead of failing over to the
     # next URL.
-    if curl -fsSL --http1.1 \
+    if ! curl -fsSL --http1.1 \
          --retry 3 --retry-delay 1 --retry-all-errors \
          --connect-timeout 15 --max-time 300 \
          --speed-time 30 --speed-limit 1024 \
          -o "${tmp_tarball}" "${candidate}"; then
-      tarball_url="${candidate}"
-      break
+      echo "    retry    ${candidate} did not work" >&2
+      last_error="download failed for every candidate host"
+      continue
     fi
-    echo "    retry    ${candidate} did not work" >&2
+
+    # Unpack the archive and locate the package root inside it. Both the
+    # release asset and the GitHub archive wrap the tree in a single
+    # directory (`zfinal-0.28.13/`, `OWNER-REPO-COMMIT/`).
+    extract_dir="${WORK_DIR}/ex-${want_hash}-${attempt}"
+    rm -rf "${extract_dir}"
+    mkdir -p "${extract_dir}"
+    if ! tar -xzf "${tmp_tarball}" -C "${extract_dir}"; then
+      echo "    retry    ${candidate} is not a readable archive" >&2
+      last_error="download failed for every candidate host"
+      continue
+    fi
+    tree_root=""
+    if [[ -f "${extract_dir}/build.zig.zon" ]]; then
+      tree_root="${extract_dir}"
+    else
+      for root in "${extract_dir}"/*/; do
+        if [[ -f "${root}build.zig.zon" ]]; then
+          tree_root="${root}"
+          break
+        fi
+      done
+    fi
+    if [[ -z "${tree_root}" ]]; then
+      echo "    retry    ${candidate} has no package root (no build.zig.zon)" >&2
+      last_error="no package root found in any candidate archive"
+      continue
+    fi
+
+    # Flatten the tree: this is what keeps the cache entry at `<hash>/<files>`
+    # instead of `<hash>/<wrapper>/<files>`.
+    flat_tarball="${WORK_DIR}/flat-${want_hash}.tar.gz"
+    rm -f "${flat_tarball}"
+    (cd "${tree_root}" && COPYFILE_DISABLE=1 tar -czf "${flat_tarball}" \
+        --exclude='._*' --exclude='.DS_Store' .)
+
+    # `zig fetch` on a local tarball computes the same package hash as the
+    # remote URL (the hash covers the unpacked tree) and stores the package in
+    # the global cache under that hash. It prints the hash it computed.
+    if ! got_hash="$("${ZIG}" fetch "file://${flat_tarball}" 2>/dev/null | tail -1)"; then
+      echo "    retry    zig could not hash ${candidate}" >&2
+      last_error="zig could not hash the downloaded tree"
+      continue
+    fi
+    if [[ "${got_hash}" != "${want_hash}" ]]; then
+      echo "    MISMATCH ${candidate}" >&2
+      echo "             wanted ${want_hash}" >&2
+      echo "             got     ${got_hash}" >&2
+      last_error="every candidate host served a different tree"
+      continue
+    fi
+
+    CHILD_ZON_FILE="${tree_root}build.zig.zon"
+
+    if ! cache_entry_ok "${cache_tarball}" 1; then
+      echo "    FAILED   cache entry has an unusable layout: ${cache_tarball}" >&2
+      failed=$((failed + 1))
+      return 1
+    fi
+
+    echo "    ok       ${want_hash}" >&2
+    fetched=$((fetched + 1))
+    return 0
   done <<< "${candidates}"
 
-  if [[ -z "${tarball_url}" ]]; then
-    echo "    FAILED   could not download ${url}" >&2
-    failed=$((failed + 1))
-    return 1
-  fi
-
-  # Unpack the archive and locate the package root inside it. GitHub wraps
-  # the tree in `OWNER-REPO-COMMIT/`.
-  extract_dir="${WORK_DIR}/ex-${want_hash}"
-  rm -rf "${extract_dir}"
-  mkdir -p "${extract_dir}"
-  if ! tar -xzf "${tmp_tarball}" -C "${extract_dir}"; then
-    echo "    FAILED   could not unpack ${tarball_url}" >&2
-    failed=$((failed + 1))
-    return 1
-  fi
-  tree_root=""
-  if [[ -f "${extract_dir}/build.zig.zon" ]]; then
-    tree_root="${extract_dir}"
-  else
-    for candidate in "${extract_dir}"/*/; do
-      if [[ -f "${candidate}build.zig.zon" ]]; then
-        tree_root="${candidate}"
-        break
-      fi
-    done
-  fi
-  if [[ -z "${tree_root}" ]]; then
-    echo "    FAILED   no package root (no build.zig.zon) in ${tarball_url}" >&2
-    failed=$((failed + 1))
-    return 1
-  fi
-  CHILD_ZON_FILE="${tree_root}build.zig.zon"
-
-  # Flatten the tree: this is what keeps the cache entry at `<hash>/<files>`
-  # instead of `<hash>/OWNER-REPO-COMMIT/<files>`.
-  flat_tarball="${WORK_DIR}/flat-${want_hash}.tar.gz"
-  rm -f "${flat_tarball}"
-  (cd "${tree_root}" && COPYFILE_DISABLE=1 tar -czf "${flat_tarball}" \
-      --exclude='._*' --exclude='.DS_Store' .)
-
-  # `zig fetch` on a local tarball computes the same package hash as the git
-  # URL (the hash covers the unpacked tree) and stores the package in the
-  # global cache under that hash. It prints the hash it computed.
-  if ! got_hash="$("${ZIG}" fetch "file://${flat_tarball}" 2>/dev/null | tail -1)"; then
-    echo "    FAILED   zig could not hash ${flat_tarball}" >&2
-    failed=$((failed + 1))
-    return 1
-  fi
-  if [[ "${got_hash}" != "${want_hash}" ]]; then
-    echo "    MISMATCH wanted ${want_hash}" >&2
-    echo "             got      ${got_hash}" >&2
-    echo "             tree     ${tarball_url}" >&2
-    failed=$((failed + 1))
-    return 1
-  fi
-
-  if ! cache_entry_ok "${cache_tarball}" 1; then
-    echo "    FAILED   cache entry has an unusable layout: ${cache_tarball}" >&2
-    failed=$((failed + 1))
-    return 1
-  fi
-
-  echo "    ok       ${want_hash}" >&2
-  fetched=$((fetched + 1))
-  return 0
+  echo "    FAILED   could not fetch ${url}" >&2
+  [[ -n "${last_error}" ]] && echo "             ${last_error}" >&2
+  failed=$((failed + 1))
+  return 1
 }
 
 # prefetch_zon <path-to-build.zig.zon> <label>
