@@ -6,7 +6,11 @@
 const std = @import("std");
 const zfinal = @import("zfinal");
 const out = @import("out.zig");
-const tls_error = @import("tls_error.zig");
+// The named module, not the file path: `tls_error.zig` is the root of the
+// `tls_error` module (build.zig exposes it so both binaries share one
+// implementation), and a module root cannot be imported by path from a
+// module that does not own it — the unit-test build pulls this file in.
+const tls_error = @import("tls_error");
 
 pub const Response = struct {
     status: u16,

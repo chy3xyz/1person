@@ -89,12 +89,13 @@ pub fn build(b: *std.Build) void {
     );
 
     // Transport-error translation (port of upstream multica MUL-7466 #8761).
-    // Lives under `src/cli/` next to its first consumer, but both binaries
-    // need it: the 1p CLI's module root is `src/cli/main.zig` (so a plain
-    // `@import("tls_error.zig")` works there), while zserver's root is
-    // `src/main.zig` and `src/cli/` sits outside its tree. Exposing it as
-    // a named module keeps a single implementation instead of duplicating
-    // the classifier per binary.
+    // Lives under `src/cli/` next to its first consumer, but every module
+    // that compiles it needs it: the 1p CLI's module root is
+    // `src/cli/main.zig`, zserver's root is `src/main.zig` (where `src/cli/`
+    // sits outside its tree), and the unit-test build pulls `src/cli/` in
+    // too. A module root cannot be imported by path from a module that does
+    // not own it, so it is exposed as a named module and imported as
+    // `@import("tls_error")` everywhere — one implementation, no duplication.
     const tls_error_mod = b.createModule(.{
         .root_source_file = b.path("src/cli/tls_error.zig"),
         .target = target,
@@ -165,6 +166,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "zfinal", .module = zfinal_mod },
             .{ .name = "zcli", .module = zcli_mod },
             .{ .name = "build_options", .module = build_options.createModule() },
+            .{ .name = "tls_error", .module = tls_error_mod },
         },
     });
     cli_exe_mod.link_libc = true;
