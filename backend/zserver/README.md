@@ -40,28 +40,40 @@ DATABASE_URL=postgres://... ./zig-out/bin/zserver server --port 8080
 
 ### Offline dependency prefetch
 
-`zig build` resolves zfinal/zcli through GitHub's git smart-HTTP endpoint. That
-endpoint is fragile: the Zig package manager does not retry (ziglang/zig#25120
-was closed unmerged), and `std.http.Client` does not upgrade a proxy CONNECT
-tunnel to TLS (ziglang/zig#19878), so behind an HTTP proxy the request reaches
-GitHub in cleartext and comes back as `400 The plain HTTP request was sent to
-HTTPS port`.
+`build.zig.zon` pins the upstream **release assets** (`zfinal-vX.Y.Z.tar.gz`,
+`zcli-vX.Y.Z.tar.gz`) rather than `git+https://` remotes, so the Zig package
+manager downloads them as plain HTTPS files and no longer reaches GitHub's git
+smart-HTTP endpoint for those two packages.
 
-`scripts/prefetch-deps.sh` works around both: it downloads the pinned commits
-from GitHub's archive endpoint with `curl` (which honours `https_proxy`), lets
-Zig hash the trees locally, and seeds the global package cache. `zig build`
-then resolves the packages from that cache and never touches the network.
+That hop is not gone entirely: zfinal's own manifest still declares `zent` as
+a `git+https://` remote, so the transitive resolution still goes through
+smart-HTTP. That is why `scripts/prefetch-deps.sh` stays and still handles
+the git form.
+
+The download itself is also fragile: the package manager does not retry
+(ziglang/zig#25120 was closed unmerged), and `std.http.Client` does not upgrade
+a proxy CONNECT tunnel to TLS (ziglang/zig#19878), so behind an HTTP proxy the
+request reaches GitHub in cleartext and comes back as `400 The plain HTTP
+request was sent to HTTPS port`.
+
+`scripts/prefetch-deps.sh` works around both: it downloads the pinned trees
+with `curl` (which honours `https_proxy`), lets Zig hash them locally, and
+seeds the global package cache. `zig build` then resolves the packages from
+that cache and never touches the network. The script understands both
+manifest forms — a release asset and a `git+https://` remote (zfinal's own
+`zent` dependency is still a git remote) — and tries two hosts per dependency,
+because one of them being unreachable is a common way for the build to break.
 
 ```bash
 bash backend/zserver/scripts/prefetch-deps.sh          # seed the cache
 bash backend/zserver/scripts/prefetch-deps.sh --verify  # check it is complete
 ```
 
-The manifest in `build.zig.zon` is unchanged — the package hash covers the
-unpacked tree, not the transport, so a tarball of the tree hashes to the same
-value as the git URL. Every download is hash-checked against the manifest
-before it enters the cache. CI runs this step before the build, and so does
-the Dockerfile.
+The manifest in `build.zig.zon` is unchanged by the prefetch — the package
+hash covers the unpacked tree, not the transport, so a tarball of the tree
+hashes to the same value as the remote URL. Every download is hash-checked
+against the manifest before it enters the cache. CI runs this step before the
+build, and so does the Dockerfile.
 
 Run tests:
 
@@ -78,7 +90,7 @@ both modes are exercised in CI (`.github/workflows/zserver-ci.yml`).
 
 ## CLI
 
-Uses `zcli` (Zig package manager git dep in `build.zig.zon`, commit `3c466ee`):
+Uses `zcli` (Zig package manager release-asset dep in `build.zig.zon`, v0.3.1):
 
 ```bash
 zserver server [--port PORT] [--db-url URL]
@@ -88,19 +100,25 @@ zserver version               # version injected from build.zig.zon (-Dcommit=..
 
 ## Web framework
 
-Both framework deps are Zig package manager **git** dependencies in
-`build.zig.zon` (no local `zig_ws/` provision):
+Both framework deps are Zig package manager dependencies in `build.zig.zon`
+(no local `zig_ws/` provision), pinned to the upstream release assets:
 
 ```zig
 .zfinal = .{
-    .url = "git+https://github.com/chy3xyz/zfinal?ref=v0.25.0#fa9d4c5…",
-    .hash = "zfinal-0.25.0-6AOMdZ3ybACPNWReg6SKD7rtEKi2pK4pJUO2dovIGguq",
+    .url = "https://github.com/chy3xyz/zfinal/releases/download/v0.28.13/zfinal-v0.28.13.tar.gz",
+    .hash = "zfinal-0.28.13-6AOMdaTfcQBmInrWzsmgu_s3POSXdspAk0jF6DA1WuX-",
 },
 .zcli = .{
-    .url = "git+https://github.com/chy3xyz/zcli#3c466ee…",
-    .hash = "zcli-0.2.0-CR5cGSiNAACHeulKURcsDqFP7ce0T4In4oInViqE-Ps2",
+    .url = "https://github.com/chy3xyz/zcli/releases/download/v0.3.1/zcli-v0.3.1.tar.gz",
+    .hash = "zcli-0.3.1-CR5cGZHkAABEWaPOIWgIjWP9I01RqXxhqqpabWzAaA6v",
 },
 ```
+
+The package hash covers the unpacked tree (paths + file contents, filtered by
+the package's own `.paths`), not the transport and not the archive bytes — so a
+release asset, a tag archive and a git checkout of the same commit all hash
+to the same value. zfinal's own `zent` dependency is still a `git+https://`
+remote; see *Offline dependency prefetch* above.
 
 Notable for zserver from zfinal: Context body phase contract (`body_consumed` —
 second `getBodyText` panics in Debug), graceful-shutdown drain regression

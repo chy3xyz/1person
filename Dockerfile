@@ -1,7 +1,7 @@
 # --- Build stage: zserver (Zig backend) ---
 # Uses backend/zserver/scripts/install-zig.sh to install the exact pinned
 # Zig 0.17.1 release. zfinal + zcli are fetched by the Zig package manager
-# from build.zig.zon git URLs.
+# from the build.zig.zon pins (upstream release assets).
 # Links libpq (Postgres client) + sqlite3 from Alpine.
 
 FROM alpine:3.21 AS builder
@@ -18,11 +18,12 @@ WORKDIR /src
 COPY . .
 
 # Build zserver (ReleaseSafe).
-# The Zig package manager pulls zfinal/zcli through GitHub's git smart-HTTP
-# endpoint, which does not retry and does not upgrade a proxy CONNECT tunnel
-# to TLS — so the packages are seeded from GitHub's archive endpoint first
+# The Zig package manager downloads zfinal/zcli as plain HTTPS files, and that
+# download does not retry and does not upgrade a proxy CONNECT tunnel to TLS
+# — so the packages are seeded from GitHub's archive endpoint first
 # (hash-checked against build.zig.zon) and the build resolves them from the
-# local package cache.
+# local package cache. zfinal's own `zent` dependency is still a git remote,
+# so the prefetch covers that one too.
 ARG VERSION=dev
 ARG COMMIT=unknown
 RUN bash backend/zserver/scripts/prefetch-deps.sh /opt/zig

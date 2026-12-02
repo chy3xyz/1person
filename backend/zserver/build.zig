@@ -110,9 +110,9 @@ pub fn build(b: *std.Build) void {
     // build for nothing. Setting the option explicitly — rather than
     // patching the dependency tree on disk — is what keeps the local build
     // and CI producing the same binary: CI resolves zfinal straight from the
-    // upstream git URL, where no patch exists. zfinal guards its zent import
-    // at comptime (`src/data/zent_layer.zig`), so with the option off the
-    // zent package is never compiled.
+    // upstream release asset, where no patch exists. zfinal guards its zent
+    // import at comptime (`src/data/zent_layer.zig`), so with the option off
+    // the zent package is never compiled.
     const zfinal_dep = b.dependency("zfinal", .{
         .target = target,
         .optimize = optimize,

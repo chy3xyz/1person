@@ -41,10 +41,9 @@ jobs:
         run: zig version
 
       - name: Prefetch Zig dependencies
-        # Seeds the global package cache from GitHub's archive endpoint so
-        # the build below never has to reach the git smart-HTTP endpoint
-        # (no retries upstream, and no TLS upgrade after a proxy CONNECT).
-        # Every package is hash-checked against build.zig.zon.
+        # Seeds the global package cache so the build below never has to
+        # reach the network (no retries upstream, and no TLS upgrade after a
+        # proxy CONNECT). Every package is hash-checked against build.zig.zon.
         run: bash backend/zserver/scripts/prefetch-deps.sh "${GITHUB_WORKSPACE}/.zig"
 
       - name: Build

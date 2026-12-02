@@ -509,24 +509,27 @@ Multiple worktrees can run simultaneously without conflict.
 
 ### `zig build` Cannot Reach GitHub for zfinal / zcli
 
-If you see:
+The manifest pins the upstream **release assets**, so the package manager
+downloads them as plain HTTPS files and no longer reaches GitHub's git
+smart-HTTP endpoint for zfinal/zcli themselves. (zfinal's own `zent` dependency
+is still a `git+https://` remote, so the hop survives transitively — that is
+why the prefetch script below still has to handle the git form.) If you see:
 
 ```text
-error: unable to discover remote git server capabilities: HttpConnectionClosing
+error: server connection failed: ConnectionRefused
 ```
 
 or:
 
 ```text
-error: unable to discover remote git server capabilities: ConnectionRefused
+error: server connection failed: HttpConnectionClosing
 ```
 
-then the Zig package manager could not reach GitHub's git smart-HTTP endpoint.
-Two upstream defects make that path fragile: the package manager does not
-retry (ziglang/zig#25120 was closed unmerged), and `std.http.Client` does not
-upgrade a proxy CONNECT tunnel to TLS (ziglang/zig#19878) — behind an HTTP
-proxy the request arrives in cleartext and GitHub answers `400 The plain HTTP
-request was sent to HTTPS port`.
+then the download itself failed. Two upstream defects make it fragile: the
+package manager does not retry (ziglang/zig#25120 was closed unmerged), and
+`std.http.Client` does not upgrade a proxy CONNECT tunnel to TLS
+(ziglang/zig#19878) — behind an HTTP proxy the request arrives in cleartext and
+GitHub answers `400 The plain HTTP request was sent to HTTPS port`.
 
 Seed the global package cache from GitHub's archive endpoint instead, then
 build:
@@ -536,10 +539,14 @@ bash backend/zserver/scripts/prefetch-deps.sh
 cd backend/zserver && zig build
 ```
 
-The script downloads the exact commits pinned in `build.zig.zon` with `curl`
+The script downloads the exact trees pinned in `build.zig.zon` with `curl`
 (which honours `https_proxy`), hash-checks every tree against the manifest,
 and puts the packages into the Zig global cache. `zig build` then resolves
 them locally and never touches the network. `build.zig.zon` does not change.
+It understands both manifest forms — a release asset and a `git+https://`
+remote (zfinal's own `zent` dependency is still a git remote) — and tries two
+hosts per dependency, because one of them being unreachable is a common way
+for the build to break.
 
 To check that the cache is complete:
 
