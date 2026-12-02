@@ -43,6 +43,8 @@ server/
 test-results/
 frontend/apps/web/test-results/
 frontend/e2e/test-results/
+# E2E session written by the Playwright global setup (holds a live JWT)
+frontend/e2e/.session.json
 
 # context (agent workspace)
 .context

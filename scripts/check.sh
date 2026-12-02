@@ -129,7 +129,11 @@ if curl -sf "http://localhost:${PORT}/health" > /dev/null 2>&1; then
   echo "    Backend already running on :$PORT"
 else
   echo "    Starting backend..."
-  (cd "$BACKEND_DIR" && ./zig-out/bin/zserver server) > /tmp/1person-check-backend.log 2>&1 &
+  # The E2E suite signs in several accounts in a short burst. The shipped
+  # per-IP auth rate limit (5 send-code per minute) rejects that, so this
+  # throwaway backend — which serves the test run only — gets a relaxed
+  # budget. The product default is untouched.
+  (cd "$BACKEND_DIR" && RATE_LIMIT_AUTH=200 RATE_LIMIT_AUTH_VERIFY=200 ./zig-out/bin/zserver server) > /tmp/1person-check-backend.log 2>&1 &
   BACKEND_PID=$!
   STARTED_BACKEND=true
   wait_for_port "$PORT" "Backend" 90 "/health"

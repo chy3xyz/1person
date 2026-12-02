@@ -6,6 +6,7 @@
 
 import "./env";
 import pg from "pg";
+import { parseAuthCookies, type E2ECookie } from "./session";
 
 // `||` (not `??`) so an empty `NEXT_PUBLIC_API_URL=` in .env still falls
 // back to localhost. dotenv sets unset-vs-empty both as "" — treating them
@@ -19,11 +20,26 @@ interface TestWorkspace {
   slug: string;
 }
 
+/**
+ * Unwrap the `{ "data": ... }` envelope the API uses for single-object
+ * responses. Mirrors `ApiClient.unwrapData` in @1person/core/api/client.
+ */
+function unwrapData(body: unknown): any {
+  if (body !== null && typeof body === "object" && !Array.isArray(body)) {
+    const rec = body as Record<string, unknown>;
+    if (Object.keys(rec).length === 1 && "data" in rec) {
+      return rec.data;
+    }
+  }
+  return body;
+}
+
 export class TestApiClient {
   private token: string | null = null;
   private workspaceSlug: string | null = null;
   private workspaceId: string | null = null;
   private createdIssueIds: string[] = [];
+  private cookies: E2ECookie[] = [];
 
   async login(email: string, name: string) {
     const client = new pg.Client(DATABASE_URL);
@@ -64,6 +80,14 @@ export class TestApiClient {
       const data = await verifyRes.json();
 
       this.token = data.token;
+
+      // The web app authenticates with the HttpOnly `1person_auth` cookie, not
+      // with a localStorage token. Keep the cookies the server just handed
+      // out so the browser session can be seeded with them.
+      this.cookies = parseAuthCookies(verifyRes.headers.getSetCookie());
+      if (!this.cookies.some((c) => c.name === "1person_auth")) {
+        throw new Error("verify-code did not return the 1person_auth cookie");
+      }
 
       // Update user name if needed
       if (name && data.user?.name !== name) {
@@ -128,7 +152,7 @@ export class TestApiClient {
       method: "POST",
       body: JSON.stringify({ title, ...opts }),
     });
-    const issue = await res.json();
+    const issue = unwrapData(await res.json());
     this.createdIssueIds.push(issue.id);
     return issue;
   }
@@ -151,6 +175,46 @@ export class TestApiClient {
 
   getToken() {
     return this.token;
+  }
+
+  /** The auth cookies the server handed out during login. */
+  getCookies(): E2ECookie[] {
+    return this.cookies;
+  }
+
+  /**
+   * Mark the account as onboarded.
+   *
+   * `user.onboarded_at` is the single source of truth for "may access
+   * /<slug>/*" — an un-onboarded user is bounced to /onboarding by the
+   * dashboard guard, so the dashboard specs could never reach their pages.
+   *
+   * `onboarding_questionnaire.source_skipped` keeps the source-attribution
+   * backfill dialog (SourceBackfillModal) closed: it renders as a blocking
+   * overlay on top of the workspace shell and swallows every click.
+   */
+  async markOnboarded(email: string) {
+    const client = new pg.Client(DATABASE_URL);
+    await client.connect();
+    try {
+      await client.query(
+        `UPDATE "user"
+            SET onboarded_at = COALESCE(onboarded_at, now()),
+                onboarding_questionnaire = COALESCE(
+                  onboarding_questionnaire || '{"source_skipped": true}',
+                  '{"source_skipped": true}'::jsonb
+                )
+          WHERE email = $1`,
+        [email],
+      );
+    } finally {
+      await client.end();
+    }
+  }
+
+  /** Adopt an already-issued token instead of logging in again. */
+  setToken(token: string) {
+    this.token = token;
   }
 
   private async authedFetch(path: string, init?: RequestInit) {
