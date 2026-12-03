@@ -7,8 +7,21 @@
 Give this instruction to your AI agent:
 
 ```
-Fetch https://github.com/chy3xyz/1person/blob/main/CLI_INSTALL.md and follow the instructions to install 1Person CLI, log in, and start the daemon on this machine.
+Fetch https://github.com/chy3xyz/1person/blob/main/CLI_INSTALL.md and follow the instructions to install 1Person CLI, log in, pair a workspace, and start the daemon on this machine.
 ```
+
+> **What the CLI actually is.** `1person` has exactly ten flat commands —
+> `config`, `login`, `pair`, `daemon`, `workspaces`, `agents`, `agent`,
+> `issues`, `update`, `version`. There is no setup wizard, no `auth`
+> subcommand, no daemon lifecycle subcommands, and no writable config
+> command (`config` only prints what is resolved). The daemon runs in the
+> **foreground**: Ctrl-C stops it, and it writes neither a PID file nor a
+> log file.
+>
+> The install script installs the binary as `1person`; a source build
+> produces the same program under the name `1p`
+> (`backend/zserver/zig-out/bin/1p`). The program prints itself as `1p`
+> either way, so `1person version` prints `1p <version> (commit: …)`.
 
 ---
 
@@ -20,7 +33,7 @@ Run:
 1person version
 ```
 
-- **If it prints a version string** (e.g. `1person v0.x.x`): skip to **Step 3**.
+- **If it prints a version string** (e.g. `1p v0.x.x (commit: 1a2b3c4)`): skip to **Step 3**.
 - **If command not found**: continue to **Step 2**.
 
 ---
@@ -42,6 +55,10 @@ If `brew` is found, install via Homebrew:
 ```bash
 brew install chy3xyz/tap/1person
 ```
+
+> **Not available yet.** The `chy3xyz/tap` Homebrew tap is not published, so
+> this command fails today. Use [Option D: Build from source](#option-d-build-from-source-works-today)
+> until the tap ships.
 
 Then verify:
 
@@ -77,7 +94,10 @@ chmod +x /tmp/1person
 sudo mv /tmp/1person /usr/local/bin/1person
 ```
 
-> **Note:** The Zig CLI GitHub Release job is still being rewired (`release.yml` release job is currently disabled). Prefer Homebrew when available, or build from source with `make build` and copy `backend/zserver/zig-out/bin/1p` to `1person` on `PATH`.
+> **Not available yet.** No CLI release has been published, so the download
+> URL returns 404. The asset names above are the contract that `1person
+> update` and `scripts/install.sh` use, so they are the right names to
+> publish under. Meanwhile use [Option D](#option-d-build-from-source-works-today).
 
 Verify:
 
@@ -100,6 +120,9 @@ irm https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.ps1 |
 
 This downloads the latest Windows binary from GitHub Releases, installs it to `%USERPROFILE%\.1person\bin\`, and adds it to your user PATH.
 
+> **Not available yet.** The installer pulls the same release assets as
+> Option B, so it has nothing to download until a release is published.
+
 Verify:
 
 ```powershell
@@ -111,6 +134,20 @@ Verify:
 - If you use Scoop, the installer will use it automatically: `scoop bucket add 1person https://github.com/chy3xyz/scoop-bucket.git && scoop install 1person`
 - If your execution policy blocks the script: `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned` then re-run.
 
+### Option D: Build from source (works today)
+
+```bash
+git clone https://github.com/chy3xyz/1person.git
+cd 1person
+make build
+mkdir -p ~/.local/bin
+install -m 0755 backend/zserver/zig-out/bin/1p ~/.local/bin/1person
+```
+
+`make build` produces the CLI as `1p`; the last line installs that same
+program under the name `1person`. Make sure `~/.local/bin` is in `$PATH`,
+then run `1person version`.
+
 ---
 
 ## Step 3: Log in
@@ -118,75 +155,91 @@ Verify:
 Run:
 
 ```bash
-1person login
+1person login --server_url http://localhost:8080 --email you@example.com --code 123456
 ```
 
-**Important:** This command opens a browser window for OAuth authentication. Tell the user:
-
-> "A browser window will open for 1Person login. Please complete the authentication in your browser, then come back here."
-
-Wait for the command to complete. It will automatically discover and watch all workspaces the user belongs to.
+- `--server_url` defaults to `http://localhost:8080`. `--email` and `--code` are prompted for when omitted, so plain `1person login` works interactively.
+- This is an **email verification-code** login, not a browser flow. The CLI asks the server to send a code to your address, exchanges it for a session token, and stores that token in `~/.config/1person/config.json` (mode 0600). No browser window opens.
 
 Verify:
 
 ```bash
-1person auth status
+1person config
 ```
 
-Expected output should show the authenticated user and server URL.
+Expected output:
+
+```
+config: /Users/you/.config/1person/config.json
+server_url: http://localhost:8080
+token: (set)
+daemon_tokens: 0
+```
 
 **If login fails:**
-- If no browser is available (headless environment), the user can generate a Personal Access Token at `https://app.1person.xyz/settings` and run: `1person login --token <1p_...>` (use `--token=` with an empty value to be prompted interactively).
-- If the server URL needs to be customized: `1person config set server_url <url>` before logging in.
+- If no verification code arrives: the server mails the code. A self-hosted server without `RESEND_API_KEY` configured prints the code in its backend log instead — read it there and re-run with `--code`.
+- If the server URL needs to be customized: pass `--server_url <url>` to `1person login`. There is no separate "set config" command — the login command is what stores the server URL.
+- If the code was wrong: request a new one and run `1person login` again.
 
 ---
 
-## Step 4: Start the daemon
+## Step 4: Pair a workspace and start the daemon
 
-First, check if the daemon is already running:
+The daemon authenticates with a **workspace-bound** token (`1d_…`), not with your session token. Mint that token first.
 
-```bash
-1person daemon status
-```
-
-- **If status is "running"**: skip to **Step 5**.
-- **If status is "stopped"**: start it:
+### 4a. Find the workspace id
 
 ```bash
-1person daemon start
+1person workspaces
 ```
 
-Wait 3 seconds, then verify:
+Prints one `<id>\t<name>` line per workspace your session can see. Copy the id of the workspace the daemon should serve.
+
+### 4b. Mint the workspace-bound daemon token
 
 ```bash
-1person daemon status
+1person pair --workspace_id <workspace-uuid>
 ```
 
-Expected output should show `running` status with detected agents (e.g. `claude`, `codex`, `copilot`, `opencode`, `openclaw`, `hermes`, `gemini`, `pi`, `cursor-agent`).
+This requires a completed **Step 3** (the CLI reports `not logged in — run "1p login" first` otherwise). The token is stored in the config file under `daemon_tokens`, keyed by workspace id.
 
-**If daemon fails to start:**
-- Check logs: `1person daemon logs`
-- If a port conflict occurs, the daemon may already be running under a different profile.
-- If no agents are detected, ensure at least one AI CLI (`claude`, `codex`, `copilot`, `opencode`, `openclaw`, `hermes`, `gemini`, `pi`, or `cursor-agent`) is installed and on the `$PATH`.
+### 4c. Run the daemon
+
+```bash
+1person daemon --runtime_id <runtime-uuid>
+```
+
+- `--runtime_id` is **required** and is yours to choose: any UUID works. The daemon registers exactly that one runtime (the server has no "create runtime" API — the daemon registers itself).
+- The daemon runs in the **foreground**. Ctrl-C (SIGINT) stops it and deregisters it. It listens on no port and writes no log file — everything goes to stdout.
+- It sends a heartbeat every 30 s (`--heartbeat_ms`) and polls for tasks every 15 s (`--claim_ms`).
+- If you paired more than one workspace, add `--workspace_id <id>` to pick the token.
+- To serve a second workspace or a second agent CLI, start a **second** daemon with a different `--runtime_id` (and `ONEPERSON_AGENT_PROVIDER` for the second tool). One daemon registers one runtime, and a daemon token is bound to one workspace.
+
+Expected output on stdout:
+
+```
+agent provider detected: claude
+daemon registered: daemon_id=… runtime_id=…
+daemon websocket connected
+```
+
+**If the daemon does not start:**
+- `no server_url configured — run "1p login" first`: finish **Step 3**.
+- `no daemon token stored — run "1p pair" first` (or `no daemon token for workspace <id>`): run **4b**.
+- `error: --runtime_id is required`: pass `--runtime_id <uuid>`.
 
 ---
 
 ## Step 5: Verify everything is working
 
-Run:
+1. `1person config` shows `token: (set)` and `daemon_tokens: 1` (or more, if you paired several workspaces).
+2. The daemon's stdout shows `daemon registered: …` and `daemon websocket connected`.
+3. The daemon's stdout shows `agent provider detected: <cli>` — one of `opencode`, `claude`, `codex`, `dsh`, `pi`. Those five are the only CLIs the daemon can drive; the first one that runs wins, in that order.
+4. The runtime shows as online in the 1Person console — the server records the daemon's heartbeat.
 
-```bash
-1person daemon status
-```
+If step 3 is missing, the daemon found no supported agent CLI. It still starts and registers normally, but with an empty capability list, so the server hands it no work. Install one of the five CLIs above (or point `ONEPERSON_AGENT_PROVIDER` at the one you already have) and restart the daemon — detection happens at start-up, so Ctrl-C and run the command again:
 
-Confirm:
-1. Status is `running`
-2. At least one agent is listed (e.g. `claude`, `codex`, `copilot`, `opencode`, `openclaw`, `hermes`, `gemini`, `pi`, or `cursor-agent`)
-3. At least one workspace is being watched
-
-If the agents list is empty, tell the user:
-
-> "The 1Person daemon is running but no AI agent CLIs were detected. Please install at least one supported CLI (`claude`, `codex`, `copilot`, `opencode`, `openclaw`, `hermes`, `gemini`, `pi`, or `cursor-agent`), then restart the daemon with `1person daemon stop && 1person daemon start`."
+> "The 1Person daemon is running but no AI agent CLI was detected. It registered with no capabilities, so the server will not assign it any task. Please install one of `opencode`, `claude`, `codex`, `dsh`, `pi` (or set `ONEPERSON_AGENT_PROVIDER`), then restart the daemon."
 
 ---
 
@@ -194,4 +247,4 @@ If the agents list is empty, tell the user:
 
 When all steps are complete, inform the user:
 
-> "1Person CLI is installed and the daemon is running. Agents in your workspaces can now execute tasks on this machine. You can manage workspaces with `1person workspace list` and view daemon logs with `1person daemon logs -f`."
+> "1Person CLI is installed, you are logged in, and the daemon is running in the foreground. Agents in the workspace you paired can now execute tasks on this machine. Use `1person workspaces` to list workspaces, `1person agents --workspace_id <id>` to list agents, `1person issues --workspace_id <id>` to list issues, and `1person config` to check the stored credentials. The daemon writes no log file — its output goes to stdout, so redirect it yourself if you run the daemon detached."
