@@ -50,11 +50,13 @@ Next, find your workspace and mint a daemon token for it:
 1p pair --workspace_id <workspace-uuid>      # mints the daemon token and stores it
 ```
 
-Finally, run the daemon. It needs the id of a runtime the server already knows about — create one on the **Runtimes** page in the web app and copy its id:
+Finally, run the daemon. It needs a runtime id — the daemon creates the runtime row itself when it registers, so any UUID works; pick one and keep it:
 
 ```bash
 1p daemon --runtime_id <runtime-uuid>
 ```
+
+Use the same id every time you start the daemon — that is how the server recognises it as the same machine and avoids duplicate runtime rows.
 
 `1p daemon` runs in the foreground and stops on Ctrl-C. It polls for tasks every 15 seconds and sends a heartbeat every 30 seconds.
 

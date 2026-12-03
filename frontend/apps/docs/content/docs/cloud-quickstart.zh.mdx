@@ -50,11 +50,13 @@ backend/zserver/zig-out/bin/1p version
 1p pair --workspace_id <workspace-uuid>      # 签发守护进程令牌并存进配置文件
 ```
 
-最后跑守护进程。它需要一个服务端已经知道的运行时 id —— 在 Web 端的 **Runtimes** 页面建一个，把它的 id 复制下来：
+最后跑守护进程。它需要一个运行时 id —— 守护进程注册时会自己建出这条运行时记录，所以任意 UUID 都行；自己定一个并记下来：
 
 ```bash
 1p daemon --runtime_id <runtime-uuid>
 ```
+
+每次启动守护进程都用同一个 id —— 服务端靠它认出这是同一台机器，不会产生重复的运行时记录。
 
 `1p daemon` 在前台运行，Ctrl-C 停掉。它每 15 秒轮询一次任务，每 30 秒发一次心跳。
 
