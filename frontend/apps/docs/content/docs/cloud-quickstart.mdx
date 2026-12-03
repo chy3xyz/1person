@@ -15,58 +15,54 @@ Sign up at [1person.xyz](https://1person.xyz). You can log in with email (6-digi
 
 After sign-up you're automatically placed in a default workspace (generated from your account name). You can rename it later, or create new workspaces.
 
-## 2. Install the 1Person CLI
+## 2. Build the 1Person CLI
 
-**macOS / Linux (Homebrew recommended)**:
-
-```bash
-brew install chy3xyz/tap/1person
-```
-
-**macOS / Linux (no Homebrew)**:
+There is no published `1p` binary yet — build it from a checkout of the repository (Zig 0.17.1):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.sh | bash
+git clone https://github.com/chy3xyz/1person.git
+cd 1person/backend/zserver
+zig build
 ```
 
-**Windows (PowerShell)**:
+The binary lands at `backend/zserver/zig-out/bin/1p`. Put that directory on your `PATH`, or call it where it is.
 
-```powershell
-irm https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.ps1 | iex
-```
-
-Verify the install:
+Verify the build:
 
 ```bash
-1person version
+backend/zserver/zig-out/bin/1p version
 ```
 
 ## 3. Log in + start the daemon
 
-A single command handles login and starts the daemon:
+Log in with your email address and the verification code the server sends to it:
 
 ```bash
-1person setup
+1p login --email you@example.com
 ```
 
-`1person setup` will:
+The CLI asks for the code when you don't pass `--code`. The session token is stored in `~/.config/1person/config.json`.
 
-1. Configure the CLI to connect to 1Person Cloud
-2. Open your browser for login (same email verification code / Google OAuth as the web)
-3. Store the generated PAT in `~/.config/1person/config.json`
-4. **Start the daemon automatically** — it begins polling for tasks every 15 seconds and sending heartbeats every 30 seconds
+Next, find your workspace and mint a daemon token for it:
+
+```bash
+1p workspaces                                # id<TAB>name, one line per workspace
+1p pair --workspace_id <workspace-uuid>      # mints the daemon token and stores it
+```
+
+Finally, run the daemon. It needs the id of a runtime the server already knows about — create one on the **Runtimes** page in the web app and copy its id:
+
+```bash
+1p daemon --runtime_id <runtime-uuid>
+```
+
+`1p daemon` runs in the foreground and stops on Ctrl-C. It polls for tasks every 15 seconds and sends a heartbeat every 30 seconds.
 
 <Callout type="info">
-**Using the desktop app?** The desktop app **starts the daemon automatically** on launch — no need to run `1person setup` by hand. See [Desktop app](/desktop-app).
+**Using the desktop app?** The desktop app **starts the daemon automatically** on launch — no need to run `1p daemon` by hand. See [Desktop app](/desktop-app).
 </Callout>
 
-Verify the daemon is running:
-
-```bash
-1person daemon status
-```
-
-`online` means it has registered with the server.
+Verify the daemon is running by opening the **Runtimes** page in the web app — a runtime in the `online` state has registered with the server.
 
 ## 4. Verify the runtime is online
 
@@ -87,19 +83,7 @@ Once created, the agent shows up in your workspace member list and can be assign
 
 ## 6. Assign your first task
 
-Create an issue in the web UI, or from the CLI:
-
-```bash
-1person issue create --title "Add an ASCII architecture diagram to the README"
-```
-
-Assign the issue to the agent you just created — click its avatar in the web UI, or use the CLI:
-
-```bash
-1person issue assign MUL-1 --to my-agent-name
-```
-
-`--to` takes the **name** of an agent or member. A substring match works — if the agent is called `my-code-reviewer`, `reviewer` resolves to it. If your workspace has overlapping names, pass `--to-id <uuid>` instead (mutually exclusive with `--to`); look up the UUID via `1person agent list --output json` or `1person workspace member list --output json`.
+Create an issue in the web UI, then assign it to the agent you just created — click the agent's avatar in the **Assignee** picker. The CLI lists issues (`1p issues --workspace_id <uuid>`) but does not create or assign them.
 
 **What happens next from the daemon**:
 

@@ -15,7 +15,7 @@ import { Callout } from "fumadocs-ui/components/callout";
 | **Personal access token (PAT)** | Prefixed with `1p_` | CLI, scripts, direct API calls | No expiry by default; when you create one via the API you can pass `expires_in_days` |
 | **Daemon token** | Prefixed with `1d_` | Daemon-to-server communication | Managed by the daemon itself |
 
-In day-to-day use you'll only touch the first two directly. The **[daemon](/daemon-runtimes) token** is created and refreshed automatically by `1person daemon login` — you don't have to think about it.
+In day-to-day use you'll only touch the first two directly. The **[daemon](/daemon-runtimes) token** is minted by `1p pair` and stored in your config file — the daemon picks it up from there, so you don't have to think about it.
 
 ## What each token can hit
 
@@ -50,7 +50,7 @@ Click **Sign in with Google** and go through the standard OAuth callback. Self-h
 **Creating** a PAT can be done two ways:
 
 - **Web UI**: Settings → Personal Access Tokens → New token
-- **CLI**: `1person login` creates one automatically if there's no local PAT yet
+- **CLI**: `1p login` stores the session **JWT** it receives — the same token the browser cookie carries, not a PAT. Mint a PAT in the web UI when you need one you can revoke on its own.
 
 <Callout type="warning">
 **The full PAT is displayed exactly once when it's created.** After you refresh or close the dialog, you won't be able to see it again.
@@ -64,10 +64,10 @@ Click **Sign in with Google** and go through the standard OAuth callback. Self-h
 
 ## Logging out only deletes the local token
 
-When you run `1person auth logout` or click log out in the Web UI:
+When you log out in the Web UI, or delete `~/.config/1person/config.json` to drop the CLI's stored token:
 
-- **The local token is cleared** — the CLI removes the PAT from `~/.config/1person/config.json`; the browser deletes the cookie.
-- **The PAT is still valid on the server** — if someone obtained your PAT before you logged out (for example, by copying it to another machine), they **can still use it**.
+- **The local token is cleared** — the CLI's config file goes away; the browser deletes the cookie.
+- **The token is still valid on the server** — if someone obtained it before you logged out (for example, by copying it to another machine), they **can still use it**.
 
 <Callout type="warning">
 **If you suspect your PAT has leaked, don't just log out.** Go to Settings → Personal Access Tokens and **revoke** the token. Only revocation invalidates a leaked token immediately.

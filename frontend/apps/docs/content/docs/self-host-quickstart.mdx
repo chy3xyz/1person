@@ -141,31 +141,32 @@ Open [http://localhost:3000](http://localhost:3000):
 
 ## 5. Point the CLI at your own server
 
-The CLI install is the same as in [Cloud quickstart → 2. Install the CLI](/cloud-quickstart#2-install-the-multica-cli) — Homebrew / script / PowerShell, pick one.
+The CLI build is the same as in [Cloud quickstart → 2. Build the CLI](/cloud-quickstart#2-build-the-1person-cli) — build it from a checkout of the repository.
 
 ### 5a. Same machine
 
-If the CLI and the server run on the same host, the defaults already work:
+If the CLI and the server run on the same host, the defaults already work — log in against the backend directly:
 
 ```bash
-1person setup self-host
+1p login --server_url http://localhost:8080
 ```
 
-That points the CLI at `http://localhost:8080` (backend) and `http://localhost:3000` (frontend), takes you through browser login, stores the PAT locally, and **starts the daemon automatically**.
+That stores the session token in `~/.config/1person/config.json`. Then mint a daemon token and start the daemon:
+
+```bash
+1p pair --workspace_id <workspace-uuid>
+1p daemon --runtime_id <runtime-uuid>
+```
 
 ### 5b. Cross-machine: front with a reverse proxy
 
 Because the compose stack only listens on `127.0.0.1`, a daemon on a different machine cannot reach `http://<server-ip>:8080` directly — and you do not want it to, since server secrets would otherwise be reachable from the open internet. Put a reverse proxy on the server that terminates TLS and forwards to `127.0.0.1:8080` (backend) and `127.0.0.1:3000` (frontend), then point the CLI at the public HTTPS URL:
 
 ```bash
-1person setup self-host \
-  --server-url https://<your-domain> \
-  --app-url https://<your-domain>
+1p login --server_url https://<your-domain>
 ```
 
-<Callout type="info">
-Prefer environment variables over flags? `setup self-host` reads `ONEPERSON_SERVER_URL` and `ONEPERSON_APP_URL` when the matching flag is omitted — a flag still takes precedence over the env var. `ONEPERSON_SERVER_URL` also accepts the `ws://…/ws` daemon form from [Environment variables](/environment-variables) and normalizes it to the HTTP base.
-</Callout>
+The CLI stores that address in its config file and uses it for every later request.
 
 A minimal Caddyfile that fronts both the frontend and the backend (with WebSocket support, which the daemon and the web app both need) on a single hostname:
 
@@ -254,12 +255,10 @@ curl -H "Host: api.1person.dev.lan" http://<ingress-ip>/healthz
 Then open `http://1person.dev.lan` and continue at [Step 4 — First login](#4-first-login--create-a-workspace) above. Point the CLI at your Ingress hostnames:
 
 ```bash
-1person setup self-host \
-  --server-url http://api.1person.dev.lan \
-  --app-url http://1person.dev.lan
+1p login --server_url http://api.1person.dev.lan
 ```
 
-To pull the latest images without changing the chart, `kubectl -n 1person rollout restart deploy/multica-backend deploy/multica-frontend`. To pin a specific 1Person release, set `images.backend.tag` / `images.frontend.tag` in your values file and `helm upgrade`. `helm -n 1person uninstall 1person` removes the workloads but keeps the PVCs and Secret; `kubectl delete namespace 1person` wipes everything.
+To pull the latest images without changing the chart, `kubectl -n 1person rollout restart deploy/1person-backend deploy/1person-frontend`. To pin a specific 1Person release, set `images.backend.tag` / `images.frontend.tag` in your values file and `helm upgrade`. `helm -n 1person uninstall 1person` removes the workloads but keeps the PVCs and Secret; `kubectl delete namespace 1person` wipes everything.
 
 The full reference — three login modes, the `backend` ExternalName workaround for the build-time-baked `REMOTE_API_URL` in the web image, resource limits, and TLS — lives in the repo's [`SELF_HOSTING.md`](https://github.com/chy3xyz/1person/blob/main/SELF_HOSTING.md#kubernetes-deployment-alternative).
 

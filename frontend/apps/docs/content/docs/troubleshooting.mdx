@@ -9,32 +9,32 @@ Look up issues by symptom. Each entry gives you **symptom / likely causes / how 
 
 ## Daemon can't connect to the server
 
-**Symptom**: [`1person daemon`](/cli)'s `status` command shows `offline` or `connection refused`; the server logs show no `/api/daemon/register` or `/api/daemon/heartbeat` requests. For how the daemon mechanism works, see [Daemon and runtimes](/daemon-runtimes).
+**Symptom**: the daemon prints `connection refused`, or the server logs show no `/api/daemon/register` or `/api/daemon/heartbeat` requests. For how the daemon mechanism works, see [Daemon and runtimes](/daemon-runtimes).
 
 **Likely causes**:
 
-1. **`ONEPERSON_SERVER_URL` points at the wrong address** — default is `ws://localhost:8080/ws`; self-host must change it to your server address
+1. **The CLI points at the wrong server** — the address lives in `server_url` in `~/.config/1person/config.json`; the default is `http://localhost:8080`, so a self-host install has to change it
 2. **Network / firewall blocking** — the daemon and server aren't on the same network, or outbound traffic is blocked
-3. **Token expired or invalid** — you never ran `1person login`, or the PAT was revoked
+3. **Token expired or invalid** — you never ran `1p login`, or the session token was revoked
 4. **Server rejected registration** — the account you signed in with isn't in the target workspace (register returns 403)
 5. **DNS resolution failure** — the hostname doesn't resolve on the daemon machine
 
 **How to diagnose**:
 
 ```bash
-1person daemon logs --lines 100    # look for daemon-side errors
-echo $ONEPERSON_SERVER_URL          # confirm the address is set
+cat ~/.config/1person/config.json     # check server_url and the stored token
 curl -i http://<server-host>:8080/health   # hit the server directly
 curl -i http://<server-host>:8080/readyz  # include DB + migration readiness
-cat ~/.config/1person/config.json        # verify api_token exists
-1person workspace list            # confirm you're a member of the target workspace
+1p workspaces                         # confirm you're a member of the target workspace
 ```
 
-**How to fix**: address each cause above. The two most common fixes are **changing `ONEPERSON_SERVER_URL` and restarting the daemon** (`1person daemon restart`) and **signing in again** (`1person logout && 1person login`).
+The daemon's own output is in the terminal you started it in — read it for the error it actually printed.
+
+**How to fix**: address each cause above. The two most common fixes are **pointing the CLI at the right server** (log in again with `1p login --server_url <url>`) and **signing in again** after the token was revoked.
 
 ## Tasks stuck in `queued`
 
-**Symptom**: after assigning an issue to an agent, the issue status flips to `in_progress` immediately, but a long time passes with no sign of agent execution on the page; `1person daemon status` shows the daemon `online`.
+**Symptom**: after assigning an issue to an agent, the issue status flips to `in_progress` immediately, but a long time passes with no sign of agent execution on the page; the **Runtimes** page in the web app shows the daemon's runtime `online`.
 
 **Likely causes** (ordered by frequency):
 
@@ -42,24 +42,24 @@ cat ~/.config/1person/config.json        # verify api_token exists
 2. **Another task from the same agent is still running on the same issue** — same agent × same issue is forced to run sequentially (prevents duplicate execution)
 3. **Agent has been archived** — after archival, new tasks still enqueue but can't be claimed, and they time out after 5 minutes (code-issue G-01)
 4. **Daemon hasn't registered this runtime in the current workspace** — restart the daemon or reselect the runtime in the UI
-5. **Daemon disconnected** — no heartbeat in the last 45 seconds. `daemon status` reporting `online` may reflect a very recent disconnect
+5. **Daemon disconnected** — no heartbeat in the last 45 seconds. A runtime still showing `online` may reflect a very recent disconnect
 
 **How to diagnose**:
 
 ```bash
-1person daemon status --output json       # runtime list + last_seen_at
-1person agent list                         # check agent archived state
-1person issue show <issue-id>             # inspect task history
+# The Runtimes page in the web app lists the runtime and its last_seen_at
+1p agents --workspace_id <workspace-uuid>   # list the workspace's agents
+1p issues --workspace_id <workspace-uuid>   # list the workspace's issues
 ```
 
 On the server side (self-host), grep for `"no_tasks"` / `"no_capacity"` to see the claim outcome.
 
 **How to fix**:
 
-- Concurrency full → wait for running tasks to finish, or `1person agent update <id> --max-concurrent-tasks 10` to raise the ceiling
+- Concurrency full → wait for running tasks to finish, or raise the ceiling in the agent's settings (max concurrent tasks)
 - Same-issue serialization → wait for the previous task to finish, or reassign to a different agent
-- Agent archived → `1person agent restore <id>`
-- Runtime not registered → `1person daemon restart`, and the daemon will re-register
+- Agent archived → restore it on the **Agents** page in the web app
+- Runtime not registered → stop the daemon with Ctrl-C and run `1p daemon` again; it re-registers on start
 
 ## WebSocket can't connect
 
@@ -253,14 +253,15 @@ Since MUL-2957 the migrate command runs an idempotent monthly-slice backfill (un
 
 ## Port conflicts
 
-**Symptom**: `1person server` or `1person daemon start` fails with `address already in use`.
+**Symptom**: `make server` or `1p daemon` fails with `address already in use`.
 
 **Likely causes**:
 
 1. **Server port taken** (default `8080`)
-2. **Daemon health port taken** (default `19514`, offset by a hash per profile)
-3. **Web dev server port conflict** (`3000` / `5173`)
-4. **Insufficient privileges for the port** (binding a privileged port `< 1024` requires sudo)
+2. **Web dev server port conflict** (`3000` / `5173`)
+3. **Insufficient privileges for the port** (binding a privileged port `< 1024` requires sudo)
+
+The standalone daemon binds no local port — it dials out to the server.
 
 **How to diagnose**:
 
@@ -278,10 +279,9 @@ netstat -ano | findstr :8080    # Windows
 
 | Component | Location | Command |
 |---|---|---|
-| **Daemon** | `~/.1person/daemon.log` (background mode) or foreground stdout | `1person daemon logs -f --lines 100` |
+| **Daemon** | stdout of the terminal running `1p daemon` | Read it directly |
 | **Server (Docker)** | Container stdout | `docker logs -f <container>` |
-| **Server (systemd)** | journal | `journalctl -u multica-server -f` |
 | **Frontend (dev)** | Terminal running `pnpm dev` | Read directly |
 | **Frontend (browser)** | DevTools → Console | Press `F12` |
 
-For more detailed daemon logs, move it from background to foreground: `1person daemon stop && 1person daemon start --foreground`.
+The standalone daemon has no log file and no background mode — it writes to the terminal it was started in.

@@ -169,18 +169,17 @@ When a request is over the limit, the server replies with `429 Too Many Requests
 
 This separate `RATE_LIMIT_TRUSTED_PROXIES` is **not** the same as `ONEPERSON_TRUSTED_PROXIES`, which controls the autopilot-webhook limiter (`/api/webhooks/autopilots/{token}`). Each limiter parses its own list, so a deployment behind a proxy should set both.
 
-## Daemon tuning parameters
+## Daemon settings
 
-The daemon runs on the user's local machine, and its config is read from local environment variables too. The common ones:
+The daemon runs on the user's local machine and reads its settings from the CLI config file and its own flags — it does not read tuning environment variables. What it does take:
 
-| Variable | Default | Description |
+| Setting | Where | Default |
 |---|---|---|
-| `ONEPERSON_SERVER_URL` | `ws://localhost:8080/ws` | Server address (self-host: replace with your domain) |
-| `ONEPERSON_DAEMON_HEARTBEAT_INTERVAL` | `15s` | Heartbeat interval |
-| `ONEPERSON_DAEMON_POLL_INTERVAL` | `3s` | Task polling interval |
-| `ONEPERSON_DAEMON_MAX_CONCURRENT_TASKS` | `20` | Max concurrent tasks |
-| `ONEPERSON_<PROVIDER>_PATH` | matches the CLI name | Path to each AI coding tool's executable (for example `ONEPERSON_CLAUDE_PATH`) |
-| `ONEPERSON_<PROVIDER>_MODEL` | empty | Default model for each AI coding tool |
+| Server address | `server_url` in `~/.config/1person/config.json` — set by `1p login --server_url <url>` | `http://localhost:8080` |
+| Daemon token | `daemon_tokens` in the same file — minted by `1p pair` | — |
+| Heartbeat interval | `--heartbeat_ms` | `30000` |
+| Claim poll interval | `--claim_ms` | `15000` |
+| Which AI coding tool to run | `ONEPERSON_AGENT_PROVIDER` | auto-detect |
 
 For a full explanation of how each parameter affects daemon behavior, see [Daemon and runtimes](/daemon-runtimes).
 
@@ -189,7 +188,7 @@ For a full explanation of how each parameter affects daemon behavior, see [Daemo
 | Variable | Default | Description |
 |---|---|---|
 | `FRONTEND_ORIGIN` | empty | Frontend address. Invite email links, the CORS allowlist, and the cookie domain are all derived from this. When unset, invite email links fall back to the hosted domain `https://app.1person.xyz` — self-host must set this explicitly |
-| `ONEPERSON_APP_URL` | empty | Frontend URL for CLI login flow. Also used by the web UI to show self-host daemon setup commands with your app domain; for same-origin deployments this is also used as daemon `server_url` when `ONEPERSON_PUBLIC_URL` is unset |
+| `ONEPERSON_APP_URL` | empty | Frontend address. The web UI uses it (with `ONEPERSON_PUBLIC_URL`) to show self-host daemon setup commands with your own domain; for same-origin deployments this is also used as daemon `server_url` when `ONEPERSON_PUBLIC_URL` is unset |
 | `ONEPERSON_PUBLIC_URL` | empty | Public API URL, without trailing slash. Used for autopilot webhook URLs and by the web UI as the daemon `server_url` |
 | `CORS_ALLOWED_ORIGINS` | empty | Additional allowed CORS origins (comma-separated) |
 | `ALLOWED_ORIGINS` | empty | WebSocket-specific origin allowlist (comma-separated); when unset, fallback order is `CORS_ALLOWED_ORIGINS` → `FRONTEND_ORIGIN` → `localhost:3000/5173/5174` |

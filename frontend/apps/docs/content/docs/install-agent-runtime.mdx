@@ -20,13 +20,13 @@ The 1Person server never sees your API keys or the tools themselves. Everything 
 
 Two prerequisites apply to **every** tool below:
 
-1. **The 1Person daemon must be running.** Either run `1person daemon start` after installing the [1Person CLI](/cli), or use the [1Person desktop app](/desktop-app), which launches the daemon automatically. Without a running daemon there is nothing to detect tools.
+1. **The 1Person daemon must be running.** Either run `1p daemon` after building the [1Person CLI](/cli), or use the [1Person desktop app](/desktop-app), which launches the daemon automatically. Without a running daemon there is nothing to detect tools.
 2. **The tool must be reachable.** The daemon shells out to each tool by name (see the **Daemon looks for** column in each section), and `PATH` is the usual place. Two of them — DeepSeek Harness and Pi — install themselves under their own home directory instead, and the daemon looks there as well, so no symlink is needed. If `which <name>` doesn't find it in your terminal, the daemon won't find it either. After installing, open a fresh terminal (or restart the daemon) so the new `PATH` entry is picked up.
 
-After installing a tool, restart the daemon:
+After installing a tool, restart the daemon — stop it with Ctrl-C and run `1p daemon` again:
 
 ```bash
-1person daemon restart
+1p daemon --runtime_id <runtime-uuid>
 ```
 
 Or, in the desktop app, just relaunch the app. The daemon re-scans on every start.
@@ -173,7 +173,7 @@ Google's Antigravity CLI (`agy`). Pairs with Google's Antigravity service and ru
 ## After installing
 
 1. **Confirm the binary is reachable.** Open a fresh terminal and run `which <name>` (for example `which claude`, `which opencode`, `which dsh`, `which pi`). If it prints a path, the daemon will find it — and for `dsh` and `pi` it finds them even without a `PATH` entry. If it prints nothing, fix your shell `PATH` first (the typical cause is a per-shell rc file that wasn't reloaded).
-2. **Restart the daemon.** `1person daemon restart`, or relaunch the desktop app. The daemon only scans at startup.
+2. **Restart the daemon.** Stop it with Ctrl-C and run `1p daemon` again, or relaunch the desktop app. The daemon only scans at startup.
 3. **Check the Runtimes page.** In the 1Person UI, the **Runtimes** page should now list the runtime for the tool the daemon picked. If the row says "offline", see [Daemon and runtimes → When a runtime is marked offline](/daemon-runtimes#when-a-runtime-is-marked-offline).
 4. **Go back to onboarding.** The "Connect a runtime" step polls and will pick up the new runtime within a few seconds — no need to refresh.
 
@@ -182,7 +182,7 @@ Google's Antigravity CLI (`agy`). Pairs with Google's Antigravity service and ru
 - **`which` finds the binary but the daemon doesn't.** The daemon was started with an older `PATH`. Restart it.
 - **The wrong tool was picked.** The daemon takes the first one it can run, in a fixed order. Set `ONEPERSON_AGENT_PROVIDER` to name the one you want and restart the daemon.
 - **The binary exists but launching fails.** Run the tool's own `--version` or `--help` once from the terminal — most failures here are missing auth, expired tokens, or a Node.js / runtime mismatch.
-- **The Runtimes page shows the row, but tasks fail immediately.** Check `1person daemon logs -f` while triggering a task. The daemon surfaces the tool's own error output.
+- **The Runtimes page shows the row, but tasks fail immediately.** Read the daemon's terminal output while triggering a task. The daemon surfaces the tool's own error output.
 
 For broader symptoms, see the [Troubleshooting guide](/troubleshooting).
 

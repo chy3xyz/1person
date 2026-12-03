@@ -12,11 +12,13 @@ This structure is the biggest difference between 1Person and Linear / Jira: **yo
 
 ## Starting the daemon
 
-The daemon is part of the 1Person CLI. Once you've installed the [1Person CLI](/cli), run on your own machine:
+The daemon is part of the 1Person CLI. Once you've built the [1Person CLI](/cli), run it on your own machine:
 
 ```bash
-1person daemon start
+1p daemon --runtime_id <runtime-uuid>
 ```
+
+It runs in the foreground and stops on Ctrl-C — there is no background mode and no `stop` command. Give it a terminal of its own, or run it under a process supervisor if it has to outlive the shell.
 
 On startup it does four things:
 
@@ -25,19 +27,20 @@ On startup it does four things:
 3. Registers itself with the server, along with the runtime for the tool it detected
 4. Keeps **polling every 15 seconds** for tasks to pick up, and **sends a heartbeat every 30 seconds**. The server also pushes a `task_available` frame over the WebSocket when work is queued, so a new task is picked up right away instead of waiting for the next poll
 
-Common commands:
+The daemon is one command with these flags — it has no subcommands:
 
-| Command | Purpose |
+| Flag | Purpose |
 |---|---|
-| `1person daemon start` | Start (background by default; add `--foreground` to run in the foreground) |
-| `1person daemon stop` | Stop |
-| `1person daemon restart` | Restart |
-| `1person daemon status` | Show status |
-| `1person daemon logs` | Show logs (add `-f` to follow) |
+| `--runtime_id` | The runtime this daemon services (required) |
+| `--workspace_id` | Which stored daemon token to use |
+| `--token` | Use this daemon token instead of a stored one |
+| `--path` | Config file path |
+| `--heartbeat_ms` | Heartbeat interval (default 30000) |
+| `--claim_ms` | Claim poll interval (default 15000) |
 
-Full CLI reference in [CLI commands](/cli).
+It logs to stdout, so errors are in the terminal you started it in. Full CLI reference in [CLI commands](/cli).
 
-**The desktop app ships with a daemon.** If you use the [desktop app](/desktop-app), you don't need to run `1person daemon start` manually — it launches the daemon automatically on startup. See the [Desktop app](/desktop-app) page for which option fits your workflow.
+**The desktop app ships with a daemon.** If you use the [desktop app](/desktop-app), you don't need to run `1p daemon` manually — it launches the daemon automatically on startup. See the [Desktop app](/desktop-app) page for which option fits your workflow.
 
 ## Why one machine has multiple runtimes
 
@@ -99,9 +102,8 @@ Even if this step fails due to a network issue, there's a server-side scan **eve
 
 When you hit a "my agent isn't working" problem, run this three-step checklist first:
 
-1. Run `1person daemon status` — confirm the daemon is running and online
-2. Run `1person daemon logs -f` — check for errors
-3. Open the **Runtimes** page in the 1Person UI — confirm your runtime shows "online"
+1. Open the **Runtimes** page in the 1Person UI — confirm your runtime shows "online"
+2. Read the daemon's terminal output — it logs to stdout, so errors are right there
 
 More scenarios in [Troubleshooting](/troubleshooting).
 

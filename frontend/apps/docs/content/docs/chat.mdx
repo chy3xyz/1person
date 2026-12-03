@@ -28,12 +28,12 @@ Agents run in a **fully sandboxed** mode inside a conversation.
 
 - Answer the questions in your current message
 - Read and write files in its own working directory
-- Call `1person` CLI commands that do not need issue context (for example, querying basic workspace info)
+- Call `1p` CLI commands that do not need issue context (for example, querying basic workspace info)
 
 **Cannot do:**
 
 - **Use its configured [skills](/skills) or MCP servers** — the daemon does not copy skill files into the working directory, and no tool consumes an agent's `mcp_config` today (see the [**Providers Matrix**](/providers#mcp-configuration-accepted-not-passed-through))
-- **See any issue** — the prompt the agent receives has no issue IDs, and commands like `1person issue list` return empty
+- **See any issue** — the prompt the agent receives has no issue IDs, and commands like `1p issues` return empty
 - **Change any issue** — without issue context, API calls are blocked by permission checks
 - **See other conversations** — conversations are fully isolated
 - **@-mention anyone or any agent** — chat is a private space with no path to notify others

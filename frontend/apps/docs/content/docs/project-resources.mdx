@@ -79,20 +79,7 @@ The folder picker lives in the **Desktop app** only — the web app has no way t
 
 On Desktop the button stays visible but is **disabled with a hint** when the daemon on this machine is offline, or when the project already has a `local_directory` bound to this daemon — so you can see *why* it's unavailable. (On the web app the button is hidden outright, since there's no folder picker available there at all.) To bind another machine's directory, install Desktop on that machine and add the resource from there.
 
-From the CLI (works on web-only environments too, as long as you supply the daemon ID yourself):
-
-```bash
-1person project resource add <project-id> \
-  --type local_directory \
-  --local-path /Users/me/code/big-game \
-  --daemon-id <daemon-uuid> \
-  --ref-label "main checkout"        # optional
-
-1person project resource update <project-id> <resource-id> \
-  --local-path /Users/me/code/big-game-new
-```
-
-`--daemon-id` comes from `1person daemon list`. The CLI also accepts the generic `--ref '<json>'` escape hatch if you'd rather pass the payload directly.
+Resources are attached from the **Desktop app** — the local-directory picker lives there, because a `local_directory` resource has to be pinned to the `daemon_id` of the app that runs the daemon, and only that app knows it. The CLI has no project commands; over the API the shape is `resource_type` plus a `resource_ref` object (`{ url }` for `github_repo`, `{ local_path, daemon_id }` for `local_directory`).
 
 ### Path rules
 
@@ -155,29 +142,7 @@ These are tracked as the agent-task-lifecycle follow-up to the local-directory w
 
 In the **Web** or **Desktop** app, opening *New project* now shows a **Repos** pill alongside Status / Priority / Lead. Selecting workspace-bound repos (or pasting an ad-hoc URL) attaches them as `github_repo` resources the moment the project is created.
 
-From the **CLI**:
-
-```bash
-# Create + attach in one shot. The server attaches resources in the same
-# transaction as the project create — invalid resources roll back the whole
-# operation, so you never end up with a project that has half its resources.
-1person project create \
-  --title "Agent UX 2026" \
-  --repo https://github.com/chy3xyz/1person
-
-# Manage resources later
-1person project resource list <project-id>
-1person project resource add  <project-id> --type github_repo --url <url>
-1person project resource remove <project-id> <resource-id>
-
-# Generic escape hatch for any resource_type the server understands —
-# no CLI change needed when a new type ships:
-1person project resource add <project-id> \
-  --type notion_page \
-  --ref '{"page_id":"…","title":"…"}'
-```
-
-`--repo` may be repeated; each value is attached as a separate `github_repo` resource.
+Over the API, the same thing is a `POST /api/projects` whose body carries a `resources` array; the server attaches them in the same transaction as the project create — invalid resources roll back the whole operation, so you never end up with a project that has half its resources. Each entry is `{ "resource_type": "github_repo", "resource_ref": { "url": "…" } }`, and the array may repeat the type to attach several repos. Resources are managed later with `GET`/`POST /api/projects/{id}/resources` and `PUT`/`DELETE /api/projects/{id}/resources/{resourceId}`.
 
 ## What the agent sees at runtime
 
@@ -219,8 +184,8 @@ Project resources (also written to `.1person/project/resources.json`):
 
 - **GitHub repo**: https://github.com/chy3xyz/1person (default branch: `main`)
 
-Resources are pointers — open them only when relevant to the task. For
-`github_repo` resources, use `1person repo checkout <url>` to fetch the code.
+Resources are pointers — open them only when relevant to the task. The daemon fetches
+and syncs `github_repo` resources itself before the agent starts.
 ```
 
 The text is intentionally minimal. The full payload is on disk; the prompt only orients the agent so it knows the project exists and what's attached.
@@ -251,12 +216,12 @@ The repo list shown to the agent (`## Repositories` block in `CLAUDE.md` / `AGEN
 
 This keeps the agent's working set tight: when a project is explicit about its repos, that's the authoritative answer. The structured resource list at `.1person/project/resources.json` always carries the full set, so a skill that wants to inspect everything still can.
 
-The daemon mirrors this on the checkout side: when a task arrives with project-scoped `github_repo` URLs, those URLs are merged into the per-workspace allowlist *and* synced into the local repo cache before the agent spawns. So a project repo URL that isn't bound at the workspace level is still a valid argument to `1person repo checkout` — the daemon won't reject it as "not configured." The allowlist split is internal: workspace-bound URLs and task-scoped URLs are tracked separately, so a workspace-repos refresh doesn't accidentally revoke a project URL mid-run.
+The daemon mirrors this on the checkout side: when a task arrives with project-scoped `github_repo` URLs, those URLs are merged into the per-workspace allowlist *and* synced into the local repo cache before the agent spawns. So a project repo URL that isn't bound at the workspace level is still one the daemon fetches — it won't reject it as "not configured." The allowlist split is internal: workspace-bound URLs and task-scoped URLs are tracked separately, so a workspace-repos refresh doesn't accidentally revoke a project URL mid-run.
 
 ## What's intentionally **not** in scope here
 
 - **Cross-project sharing.** Each resource lives on exactly one project today.
 - **Per-skill resource scoping.** All resources are visible to every skill on the agent's run; type-aware filtering is a follow-up.
-- **Caching / sync.** `github_repo` is just metadata — checkout still happens via `1person repo checkout` on demand. Cached document text for Notion / Google Docs will arrive with those types.
+- **Caching / sync.** `github_repo` is just metadata — the daemon still syncs it on demand. Cached document text for Notion / Google Docs will arrive with those types.
 
 These are deliberate omissions — the goal of the first cut is to validate the abstraction with the smallest set of moving parts.
