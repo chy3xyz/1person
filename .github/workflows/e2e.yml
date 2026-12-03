@@ -36,7 +36,11 @@ permissions:
 
 jobs:
   playwright:
-    runs-on: ubuntu-latest
+    # Pinned on purpose: `ubuntu-latest` is currently ubuntu26.04, and
+    # Playwright 1.58 supports ubuntu20.04/22.04/24.04 only. On an unknown
+    # image `playwright install --with-deps` refuses to install the system
+    # libraries and the whole step fails.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
       postgres:
