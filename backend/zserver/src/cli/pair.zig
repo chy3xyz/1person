@@ -1,4 +1,4 @@
-//! 1p daemon pair: mint a workspace-bound daemon token (POST /api/daemon/tokens)
+//! 1p pair: mint a workspace-bound daemon token (POST /api/daemon/tokens)
 //! using the stored session token, and persist it for the workspace.
 
 const std = @import("std");

@@ -84,7 +84,7 @@ const UpdateCmd = struct {
 
     pub const zcli_options = .{
         .from = .{ .help = "Release base URL (default: GitHub latest download)", .kind = .flag },
-        .target = .{ .help = "Target binary path (default: current executable)", .kind = .flag },
+        .target = .{ .help = "Target binary path to replace (required — argv[0] is not resolved)", .kind = .flag },
     };
 };
 

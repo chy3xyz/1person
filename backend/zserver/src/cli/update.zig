@@ -17,7 +17,7 @@ const build_options = @import("build_options");
 
 pub const UpdateOptions = struct {
     from: ?[]const u8 = null,
-    target: ?[]const u8 = null, // default: current executable (argv[0])
+    target: ?[]const u8 = null, // required: the binary to replace
 };
 
 pub fn run(allocator: std.mem.Allocator, io: std.Io, opts: UpdateOptions) !void {
