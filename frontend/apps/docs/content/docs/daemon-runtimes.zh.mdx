@@ -42,23 +42,25 @@ import { Mermaid } from "@/components/mermaid";
 
 **桌面应用自带守护进程。**用 [桌面应用](/desktop-app) 就不必手动 `1p daemon`——它启动时会自动拉起守护进程。哪种方式更适合你的工作流，详见 [桌面应用](/desktop-app) 页面。
 
-## 为什么一台机器会有多个运行时
+## 一台机器，一个守护进程对应一个运行时
 
-运行时不是一个服务器，也不是一个容器——它是「**守护进程 × 一款 AI 编程工具**」的组合。举例：你在一台 MacBook 上启动守护进程，本机装了 Claude Code 和 Codex；你是两个工作区的成员。那么 1Person 会注册 4 个运行时：
+运行时不是一个服务器，也不是一个容器——它是「**守护进程 × 一款 AI 编程工具**」的组合。
 
-<Mermaid chart={`
-graph TD
-    D["你的守护进程<br/>MacBook"]
-    D --> R1["运行时<br/>工作区 A × Claude Code"]
-    D --> R2["运行时<br/>工作区 A × Codex"]
-    D --> R3["运行时<br/>工作区 B × Claude Code"]
-    D --> R4["运行时<br/>工作区 B × Codex"]
-`} />
+一个 `1p daemon` 进程只注册**一个**运行时。它按固定顺序探测工具——OpenCode、Claude Code、Codex、DeepSeek Harness、Pi——取第一个能跑起来的。想指定用哪一款，就设 `ONEPERSON_AGENT_PROVIDER`。
+
+要服务第二款工具，用不同的 `--runtime_id` 和不同的 `ONEPERSON_AGENT_PROVIDER` 再起一个守护进程：
+
+```bash
+ONEPERSON_AGENT_PROVIDER=claude 1p daemon --runtime_id <runtime-uuid-1>
+ONEPERSON_AGENT_PROVIDER=codex   1p daemon --runtime_id <runtime-uuid-2>
+```
+
+工作区同理：一个守护进程令牌只属于一个工作区，要服务第二个工作区，先 `1p pair --workspace_id <workspace-uuid>` 配对，再起一个守护进程。
 
 关键的点：
 
-- **一个守护进程可以对应多个运行时**——装了多款工具、加入了多个工作区，每个组合就各一个
-- **同一个守护进程在同一个工作区同一款工具上只会有一条运行时**——重启守护进程不会产生重复记录
+- **一个守护进程只注册一个运行时**——它探测到的那款工具，落在它的令牌所绑定的工作区里
+- **重启守护进程不会产生重复记录**——运行时以你传给 `--runtime_id` 的 id 为准
 - 1Person 界面的 **Runtimes** 页面列的就是这些行
 
 <Callout type="info">

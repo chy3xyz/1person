@@ -42,23 +42,25 @@ It logs to stdout, so errors are in the terminal you started it in. Full CLI ref
 
 **The desktop app ships with a daemon.** If you use the [desktop app](/desktop-app), you don't need to run `1p daemon` manually — it launches the daemon automatically on startup. See the [Desktop app](/desktop-app) page for which option fits your workflow.
 
-## Why one machine has multiple runtimes
+## One machine, one runtime per daemon
 
-A runtime is not a server and not a container — it's the combination of "**daemon × one AI coding tool**". For example: you start the daemon on a MacBook with both Claude Code and Codex installed, and you're a member of two workspaces. 1Person then registers 4 runtimes:
+A runtime is not a server and not a container — it's the combination of "**daemon × one AI coding tool**".
 
-<Mermaid chart={`
-graph TD
-    D["Your daemon<br/>MacBook"]
-    D --> R1["Runtime<br/>Workspace A × Claude Code"]
-    D --> R2["Runtime<br/>Workspace A × Codex"]
-    D --> R3["Runtime<br/>Workspace B × Claude Code"]
-    D --> R4["Runtime<br/>Workspace B × Codex"]
-`} />
+One `1p daemon` process registers exactly **one** runtime. It picks the tool by probing in a fixed order — OpenCode, Claude Code, Codex, DeepSeek Harness, Pi — and takes the first one that answers. Set `ONEPERSON_AGENT_PROVIDER` to name the one you want instead.
+
+To serve a second tool, run a second daemon with a different `--runtime_id` and a different `ONEPERSON_AGENT_PROVIDER`:
+
+```bash
+ONEPERSON_AGENT_PROVIDER=claude 1p daemon --runtime_id <runtime-uuid-1>
+ONEPERSON_AGENT_PROVIDER=codex   1p daemon --runtime_id <runtime-uuid-2>
+```
+
+The same goes for workspaces: a daemon token belongs to exactly one workspace, so serving a second workspace means pairing it (`1p pair --workspace_id <workspace-uuid>`) and running another daemon.
 
 Key points:
 
-- **One daemon can map to multiple runtimes** — one per combination of installed tool and workspace you belong to
-- **The same daemon, workspace, and tool produces exactly one runtime** — restarting the daemon never creates duplicate records
+- **One daemon registers one runtime** — the tool it detected, in the workspace its token is bound to
+- **Restarting a daemon never creates duplicate records** — the runtime is keyed by the id you pass to `--runtime_id`
 - The **Runtimes** page in the 1Person UI lists these rows
 
 <Callout type="info">
