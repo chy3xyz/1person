@@ -36,7 +36,7 @@ Turn coding agents into real teammates — assign work, track progress, compound
 
 1Person turns coding agents into teammates. Assign an issue to an agent the way you'd hand work to a colleague: it picks up the task, runs it on a runtime you control, writes code, comments as it goes, raises blockers, and hands the result back for review.
 
-No more copy-pasting prompts, no more babysitting terminal tabs. Think of it as managed-agent infrastructure you can self-host — vendor-neutral, and built for human + AI teams from day one. It drives the agent CLIs you already use and trust: **Antigravity, Claude Code, Codex, Cursor, Copilot, Gemini, Hermes, Kimi, Kiro CLI, OpenCode, OpenClaw, and Pi**.
+No more copy-pasting prompts, no more babysitting terminal tabs. Think of it as managed-agent infrastructure you can self-host — vendor-neutral, and built for human + AI teams from day one. It drives the agent CLIs you already use and trust: **Claude Code, Codex, DeepSeek Harness, OpenCode, and Pi**.
 
 For larger teams, **Squads** add a stable routing layer: assign work to a squad led by a leader agent, and the leader decides who is best placed to take it.
 
@@ -91,13 +91,25 @@ Windows (PowerShell):
 irm https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.ps1 | iex
 ```
 
-### 2. Set up and start the daemon
+The install script and the Homebrew formula install the binary as `1person`. Building from source produces the same program as `1p` (`backend/zserver/zig-out/bin/1p`) — the command surface is identical.
+
+### 2. Log in, pair a workspace, and start the daemon
 
 ```bash
-1person setup          # Configure, authenticate, and start the daemon
+# 1. Log in with an email verification code
+1person login --server_url https://api.1person.xyz --email you@example.com --code 123456
+
+# 2. Find your workspace, then mint a workspace-bound daemon token
+1person workspaces
+1person pair --workspace_id <workspace-uuid>
+
+# 3. Run the daemon in the foreground (Ctrl-C stops it)
+1person daemon --runtime_id <runtime-uuid>
 ```
 
-The daemon runs in the background and keeps your machine connected to 1Person. It detects the agent CLI this machine can run (`opencode`, `claude`, `codex`, `dsh`, `pi`) and registers the runtime under it. Set `ONEPERSON_AGENT_PROVIDER` to pick a specific one.
+`login` and `pair` run once per machine: the CLI stores a session token and a workspace-bound daemon token in `~/.config/1person/config.json`. The default server is `http://localhost:8080`, so the cloud login above passes `--server_url https://api.1person.xyz` — the hosted API behind 1Person Cloud. Every later command reuses the server URL stored at login time.
+
+The daemon runs in the foreground and keeps your machine connected to 1Person until you stop it with Ctrl-C. It probes for the agent CLI this machine can run (`opencode`, `claude`, `codex`, `dsh`, `pi`) and registers the runtime under the first one that answers. Set `ONEPERSON_AGENT_PROVIDER` to pick a specific one. `--runtime_id` is any UUID you choose — the server registers that runtime on first contact, and one daemon serves exactly one runtime.
 
 ### 3. Connect a runtime, create an agent, assign work
 
@@ -120,7 +132,11 @@ Full walkthrough: [Docs](https://www.1person.xyz/docs) · [How 1Person works](ht
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.sh | bash -s -- --with-server
-1person setup self-host
+
+# Log in against the server you just started, then pair and run the daemon
+1person login --server_url http://localhost:8080 --email you@example.com --code 123456
+1person pair --workspace_id <workspace-uuid>
+1person daemon --runtime_id <runtime-uuid>
 ```
 
 Requires Docker. See the [Self-Hosting Guide](SELF_HOSTING.md), the [Advanced Self-Hosting Guide](SELF_HOSTING_ADVANCED.md), and [AI-assisted self-hosting](SELF_HOSTING_AI.md).
@@ -150,13 +166,12 @@ Requires Docker. See the [Self-Hosting Guide](SELF_HOSTING.md), the [Advanced Se
           └─────────────────┘                          │
                                             ┌──────────┴──────────┐
                                             │    Agent daemon     │  runs on your machine,
-                                            │ (1person daemon)    │  next to your code
+                                            │ (1p daemon)         │  next to your code
                                             └──────────┬──────────┘
                                                        │ spawns
                               ┌────────────────────────┴────────────────────────┐
-                              │  Antigravity · Claude Code · Codex · Cursor     │
-                              │  Copilot · Gemini · Hermes · Kimi · Kiro CLI    │
-                              │  OpenCode · OpenClaw · Pi                       │
+                              │  Claude Code · Codex · DeepSeek Harness         │
+                              │  OpenCode · Pi                                  │
                               └─────────────────────────────────────────────────┘
 ```
 
@@ -168,7 +183,7 @@ Requires Docker. See the [Self-Hosting Guide](SELF_HOSTING.md), the [Advanced Se
 | Backend | Zig 0.17 (`zserver`, built on the `zfinal` framework) |
 | Database | PostgreSQL 17 with pgvector |
 | Realtime | WebSocket (+ Redis for rate limiting and WS fanout) |
-| Agent runtime | Local daemon driving any [supported agent CLI](#supported-agent-runtimes) |
+| Agent runtime | Local daemon driving one of the [five agent CLIs it supports](#supported-agent-runtimes) |
 
 The monorepo shares one PostgreSQL container across checkouts; each worktree gets its own database and ports. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 

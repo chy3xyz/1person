@@ -36,7 +36,7 @@
 
 1Person 把编码 Agent 变成真正的队友。像分配给同事一样把 Issue 分配给 Agent——它会在你掌控的 Runtime 上接手任务、编写代码、随时评论、报告阻塞，最后把结果交回来等待评审。
 
-不再复制粘贴 prompt，不再盯着终端窗口。它是可自部署的 Managed Agents 基础设施——厂商中立，从第一天就为人类 + AI 团队设计。它驱动你已经在用的 Agent CLI：**Antigravity、Claude Code、Codex、Cursor、Copilot、Gemini、Hermes、Kimi、Kiro CLI、OpenCode、OpenClaw、Pi**。
+不再复制粘贴 prompt，不再盯着终端窗口。它是可自部署的 Managed Agents 基础设施——厂商中立，从第一天就为人类 + AI 团队设计。它驱动你已经在用的 Agent CLI：**Claude Code、Codex、DeepSeek Harness、OpenCode、Pi**。
 
 面向更大的团队，**Squads（小队）** 提供稳定的路由层：把任务分给由 leader agent 带队的小队，由队长判断谁最适合接手。
 
@@ -91,13 +91,25 @@ Windows（PowerShell）：
 irm https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.ps1 | iex
 ```
 
-### 2. 配置并启动 daemon
+安装脚本与 Homebrew formula 把二进制装成 `1person`；从源码构建出的是同一个程序，名字叫 `1p`（`backend/zserver/zig-out/bin/1p`），命令面完全一致。
+
+### 2. 登录、绑定工作区、启动 daemon
 
 ```bash
-1person setup          # 一条命令完成配置、认证、启动 daemon
+# 1. 用邮箱验证码登录
+1person login --server_url https://api.1person.xyz --email you@example.com --code 123456
+
+# 2. 找到工作区，再铸造与工作区绑定的守护进程令牌
+1person workspaces
+1person pair --workspace_id <workspace-uuid>
+
+# 3. 前台运行 daemon（Ctrl-C 停止）
+1person daemon --runtime_id <runtime-uuid>
 ```
 
-daemon 在后台运行，保持你的机器与 1Person 的连接。它会探测本机能跑的 Agent CLI（`opencode`、`claude`、`codex`、`dsh`、`pi`）并以该 CLI 的名字注册运行时。用 `ONEPERSON_AGENT_PROVIDER` 可以指定用哪一个。
+`login` 和 `pair` 每台机器只需执行一次：CLI 把会话令牌与工作区绑定的守护进程令牌存进 `~/.config/1person/config.json`。默认 server 是 `http://localhost:8080`，所以上面的云端登录显式传了 `--server_url https://api.1person.xyz`（1Person Cloud 背后的托管 API）。之后的命令都会复用登录时存下的 server 地址。
+
+daemon 在前台运行，按 Ctrl-C 停止，在此期间保持你的机器与 1Person 的连接。它会探测本机能跑的 Agent CLI（`opencode`、`claude`、`codex`、`dsh`、`pi`），取第一个探测成功的，并以该 CLI 的名字注册运行时。用 `ONEPERSON_AGENT_PROVIDER` 可以指定用哪一个。`--runtime_id` 是你自己指定的任意 UUID，服务端在首次连接时注册这条运行时；一个守护进程只服务一条运行时。
 
 ### 3. 连接 Runtime、创建 Agent、分配任务
 
@@ -120,7 +132,11 @@ daemon 在后台运行，保持你的机器与 1Person 的连接。它会探测�
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.sh | bash -s -- --with-server
-1person setup self-host
+
+# 登录刚启动的 server，然后绑定工作区并启动 daemon
+1person login --server_url http://localhost:8080 --email you@example.com --code 123456
+1person pair --workspace_id <workspace-uuid>
+1person daemon --runtime_id <runtime-uuid>
 ```
 
 需要 Docker。详见[自部署指南](SELF_HOSTING.md)、[高级自部署指南](SELF_HOSTING_ADVANCED.md)和 [AI 辅助自部署](SELF_HOSTING_AI.md)。
@@ -150,13 +166,12 @@ curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/instal
           └─────────────────┘                          │
                                             ┌──────────┴──────────┐
                                             │      Agent daemon   │  运行在你的机器上，
-                                            │   (1person daemon)  │  紧邻你的代码
+                                            │   (1p daemon)       │  紧邻你的代码
                                             └──────────┬──────────┘
                                                        │ 拉起
                               ┌────────────────────────┴────────────────────────┐
-                              │  Antigravity · Claude Code · Codex · Cursor     │
-                              │  Copilot · Gemini · Hermes · Kimi · Kiro CLI    │
-                              │  OpenCode · OpenClaw · Pi                       │
+                              │  Claude Code · Codex · DeepSeek Harness         │
+                              │  OpenCode · Pi                                  │
                               └─────────────────────────────────────────────────┘
 ```
 
@@ -168,7 +183,7 @@ curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/instal
 | 后端 | Zig 0.17（`zserver`，基于 `zfinal` 框架） |
 | 数据库 | PostgreSQL 17 + pgvector |
 | 实时 | WebSocket（Redis 用于限流与 WS fanout） |
-| Agent Runtime | 本地 daemon，驱动任意[受支持的 Agent CLI](#支持的-agent-runtime) |
+| Agent Runtime | 本地 daemon，驱动[它支持的 5 款 Agent CLI](#支持的-agent-runtime) |
 
 Monorepo 的所有 checkout 共享一个 PostgreSQL 容器；每个 worktree 使用独立数据库和端口。详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
