@@ -14,19 +14,32 @@ Each user who runs AI agents locally also installs the **`1person` CLI** and run
 
 ## Quick Install (Recommended)
 
-Two commands to set up everything — server, CLI, and configuration:
+One command installs the CLI and provisions the self-host server:
 
 ```bash
-# 1. Install CLI + provision the self-host server
 curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.sh | bash -s -- --with-server
-
-# 2. Configure CLI, authenticate, and start the daemon
-1person setup self-host
 ```
 
-This installs the `1person` CLI, checks out the latest self-host assets, pulls the official 1Person images from GHCR, and configures everything for localhost.
+This installs the `1person` CLI, checks out the latest self-host assets, and pulls the official 1Person images from GHCR.
 
-Open http://localhost:3000. To log in, configure `RESEND_API_KEY` in `.env` for email-based codes (recommended), or leave Resend unset and copy the generated code from the backend logs. See [Step 2 — Log In](#step-2--log-in) for details.
+Then connect the CLI to that server with three commands — log in, mint a workspace-bound daemon token, and start the daemon:
+
+```bash
+# 1. Log in with your email verification code
+1person login --server_url http://localhost:8080
+
+# 2. Mint a daemon token for the workspace you want to serve
+1person pair --workspace_id <workspace-uuid>
+
+# 3. Start the daemon worker loop (foreground — Ctrl-C to stop)
+1person daemon --runtime_id <runtime-uuid>
+```
+
+`1person login` asks for your email address and the verification code the server sends. Open http://localhost:3000 to sign in as well — configure `RESEND_API_KEY` in `.env` for email-based codes (recommended), or leave Resend unset and copy the generated code from the backend logs. See [Step 2 — Log In](#step-2--log-in) for details.
+
+`1person pair` needs the workspace UUID, which `1person workspaces` prints as `<uuid>\t<name>`. The `--runtime_id` is any UUID you choose — the daemon registers that runtime on the server, and the same UUID identifies it under **Settings → Runtimes**.
+
+> **Binary name:** the install script and the Homebrew formula install the binary as `1person`. A build from source produces `backend/zserver/zig-out/bin/1p`; it is the same program with the same commands, so `1p login` and `1person login` are interchangeable.
 
 > **Prerequisites:** Docker and Docker Compose must be installed. The script checks for this and provides install links if missing.
 >
@@ -98,29 +111,39 @@ You also need at least one AI agent CLI installed — the daemon drives these fi
 
 Set `ONEPERSON_AGENT_PROVIDER` to pick one explicitly; otherwise the daemon picks the first of the five it finds.
 
-### b) One-command setup
+### b) Connect the CLI to the server
+
+Four commands — log in, find your workspace, mint a daemon token, start the daemon:
 
 ```bash
-1person setup self-host
+# 1. Log in with an email verification code
+1person login --server_url http://localhost:8080
+
+# 2. List your workspaces (prints "<uuid>\t<name>" per workspace)
+1person workspaces
+
+# 3. Mint a workspace-bound daemon token
+1person pair --workspace_id <workspace-uuid>
+
+# 4. Start the daemon worker loop
+1person daemon --runtime_id <runtime-uuid>
 ```
 
-This automatically:
-1. Configures the CLI to connect to `localhost` (ports 8080/3000)
-2. Opens your browser for authentication
-3. Discovers your workspaces
-4. Starts the daemon in the background
+`1person login` prompts for your email address and the verification code. The code is emailed to you when `RESEND_API_KEY` is configured; otherwise the backend prints it in its logs (see [Step 2 — Log In](#step-2--log-in)).
 
-For on-premise deployments with custom domains:
+`1person pair` must run **after** `1person login` — it exchanges your session for a workspace-bound daemon token (`1d_...`, valid for 30 days) and stores it in `~/.config/1person/config.json`.
+
+`1person daemon` runs in the **foreground**: it registers the runtime, heartbeats every 30s, and polls for tasks every 15s. Stop it with Ctrl-C. There is no background mode, no PID file, and no log file — the daemon writes to stdout, so keep that terminal open or redirect the output yourself.
+
+The `--runtime_id` is any UUID you pick; the server registers it on first contact, so reuse the same UUID to keep the same runtime identity. One daemon registers exactly one runtime — to serve a second workspace or a second agent CLI, start another daemon with a different `--runtime_id`.
+
+For on-premise deployments with custom domains, point `--server_url` at the API host:
 
 ```bash
-1person setup self-host --server-url https://api.example.com --app-url https://app.example.com
+1person login --server_url https://api.example.com
 ```
 
-To verify the daemon is running:
-
-```bash
-1person daemon status
-```
+The CLI only talks to the backend API, so there is no web UI URL to configure.
 
 > **Alternative:** If you prefer manual steps, see [Manual CLI Configuration](#manual-cli-configuration) below.
 
@@ -270,13 +293,15 @@ The chart defaults to `APP_ENV=production` (set in `values.yaml` under `backend.
 
 ### Step 6 — Install CLI & Start Daemon
 
-The daemon runs on your local machine, not in the cluster. Install the CLI and an AI agent as in [Step 3](#step-3--install-cli--start-daemon) above, then point the CLI at your Ingress hostnames:
+The daemon runs on your local machine, not in the cluster. Install the CLI and an AI agent as in [Step 3](#step-3--install-cli--start-daemon) above, then point the CLI at your Ingress hostname:
 
 ```bash
-1person setup self-host \
-  --server-url http://api.1person.dev.lan \
-  --app-url http://1person.dev.lan
+1person login --server_url http://api.1person.dev.lan
+1person pair --workspace_id <workspace-uuid>
+1person daemon --runtime_id <runtime-uuid>
 ```
+
+Only the backend host matters here — the CLI talks to the API, not to the web UI.
 
 Make sure the machine running the daemon has the same `/etc/hosts` (or DNS) entries from [Step 1](#step-1--point-hostnames-at-the-cluster).
 
@@ -396,20 +421,19 @@ If you cloned the repo manually:
 ```bash
 # Stop the Docker Compose services (backend, frontend, database)
 make selfhost-stop
-
-# Stop the local daemon
-1person daemon stop
 ```
+
+The daemon runs in the foreground — stop it with Ctrl-C in the terminal that runs it. It writes no PID file and no log file, so there is nothing else to clean up.
 
 ## Switching to 1Person Cloud
 
-If you've been self-hosting and want to switch your CLI to [1Person Cloud](https://1person.xyz):
+If you've been self-hosting and want to switch your CLI to [1Person Cloud](https://1person.xyz), log in against the cloud server instead:
 
 ```bash
-1person setup
+1person login --server_url https://1person.xyz
 ```
 
-This reconfigures the CLI for 1person.xyz, re-authenticates, and restarts the daemon. You will be prompted before overwriting the existing configuration.
+This overwrites the stored server URL and session token, so the CLI now points at 1person.xyz. The daemon token you minted for your self-hosted workspace stays in the config file but no longer applies — run `1person pair --workspace_id <workspace-uuid>` again for the cloud workspace before starting the daemon.
 
 > Your local Docker services are unaffected. Stop them separately if you no longer need them.
 
@@ -452,28 +476,31 @@ docker compose -f docker-compose.selfhost.yml up -d
 
 ## Manual CLI Configuration
 
-If you prefer configuring the CLI step by step instead of `1person setup`:
+If you prefer configuring the CLI step by step instead of the three-command flow above:
 
 ```bash
-# Point CLI to your local server
-1person config set server_url http://localhost:8080
-1person config set app_url http://localhost:3000
+# Log in — the server URL is stored together with the session token
+1person login --server_url http://localhost:8080
 
-# Login (opens browser)
-1person login
+# Check what the CLI resolved (config path + summary)
+1person config
 
-# Start the daemon
-1person daemon start
+# Mint a workspace-bound daemon token
+1person pair --workspace_id <workspace-uuid>
+
+# Start the daemon worker loop (foreground)
+1person daemon --runtime_id <runtime-uuid>
 ```
 
-For production deployments with TLS:
+For production deployments with TLS, point `--server_url` at the API host:
 
 ```bash
-1person config set app_url https://app.example.com
-1person config set server_url https://api.example.com
-1person login
-1person daemon start
+1person login --server_url https://api.example.com
+1person pair --workspace_id <workspace-uuid>
+1person daemon --runtime_id <runtime-uuid>
 ```
+
+There is no `config set` — the CLI has no writable config subcommand. The server URL is stored as part of `1person login`, and `1person config` only reports the resolved config file path and a summary. The CLI never stores a web UI URL.
 
 ## Advanced Configuration
 
