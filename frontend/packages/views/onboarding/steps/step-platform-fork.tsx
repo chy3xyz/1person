@@ -447,7 +447,7 @@ function formatElapsed(seconds: number) {
  *
  *   1. Confirm "we're listening" — a pulsing green dot + m:ss timer
  *      signals an active WS subscription (useRuntimePicker is already
- *      subscribed to `daemon:register`). This is what tells the user
+ *      subscribed to `daemon:status_changed`). This is what tells the user
  *      "the system isn't frozen, it's waiting for your daemon".
  *   2. Progressively reveal troubleshooting hints as elapsed time
  *      crosses thresholds — so a user who stalls mid-setup gets
@@ -495,7 +495,7 @@ function CliWaitingStatus({ dialogOpen }: { dialogOpen: boolean }) {
     <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4">
       <div className="flex items-center gap-2 text-sm">
         {/* Pulsing green dot signals active WS subscription — the
-            useRuntimePicker hook is already subscribed to `daemon:register`,
+            useRuntimePicker hook is already subscribed to `daemon:status_changed`,
             this is the visual confirmation that "we're listening". */}
         <span
           aria-hidden

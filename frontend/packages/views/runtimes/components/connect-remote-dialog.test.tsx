@@ -23,8 +23,11 @@ vi.mock("@1person/core/paths", () => ({
   useWorkspaceSlug: () => "workspace-test",
 }));
 
+const useWSEventMock = vi.fn();
+
 vi.mock("@1person/core/realtime", () => ({
-  useWSEvent: vi.fn(),
+  useWSEvent: (event: string, handler: unknown) =>
+    useWSEventMock(event, handler),
 }));
 
 vi.mock("../../navigation", () => ({
@@ -66,6 +69,19 @@ const ligatureClasses = [
 ];
 
 describe("ConnectRemoteDialog", () => {
+  it("subscribes to the event name the server actually publishes", () => {
+    // The server publishes `daemon:status_changed` (see
+    // backend/zserver/src/modules/daemon/service.zig). The client
+    // dispatches on an exact type-string match, so subscribing to any
+    // other name is a subscription that never fires — the dialog would
+    // sit on "waiting for your computer" forever.
+    renderDialog();
+
+    const subscribed = useWSEventMock.mock.calls.map((call) => call[0]);
+    expect(subscribed).toContain("daemon:status_changed");
+    expect(subscribed).not.toContain("daemon:register");
+  });
+
   it("uses cloud setup commands by default", () => {
     const { baseElement } = renderDialog();
 

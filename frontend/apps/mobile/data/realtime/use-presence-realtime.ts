@@ -3,7 +3,7 @@
  * on while the user is inside a workspace).
  *
  * Invalidates the queries that back the presence dot:
- *   - runtimeListOptions      ← daemon:register, runtime sweeper transitions
+ *   - runtimeListOptions      ← daemon:status_changed, runtime sweeper transitions
  *   - agentListOptions        ← agent:status / created / archived / restored
  *   - agentTaskSnapshotOptions← task:queued / dispatch / completed / failed /
  *                               cancelled
@@ -44,7 +44,7 @@ export function usePresenceRealtime() {
         // a WS event, but the next agent:status / task:* event will pull a
         // fresh runtime list anyway, and the 30s wall-clock tick masks the
         // gap. Heartbeats deliberately omitted.
-        ws.on("daemon:register", invalidateRuntimes),
+        ws.on("daemon:status_changed", invalidateRuntimes),
 
         // Agent identity churn — visible in pickers / chat header straight
         // away, so invalidate the cached list.

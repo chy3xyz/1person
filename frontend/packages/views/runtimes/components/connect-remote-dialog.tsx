@@ -64,9 +64,9 @@ export function ConnectRemoteDialog({ onClose }: { onClose: () => void }) {
   const navigation = useNavigation();
   const newRuntimeIdRef = useRef<string | null>(null);
 
-  // `1person setup` is one blocking command that handles config + login
+  // `daemon:status_changed` is one blocking command that handles config + login
   // + daemon start; the dialog passively listens for the resulting
-  // `daemon:register` WS event and auto-advances to success.
+  // `daemon:status_changed` WS event and auto-advances to success.
   const handleDaemonRegister = useCallback(
     (payload: unknown) => {
       if (step !== "instructions") return;
@@ -79,7 +79,7 @@ export function ConnectRemoteDialog({ onClose }: { onClose: () => void }) {
     },
     [step, qc, wsId],
   );
-  useWSEvent("daemon:register", handleDaemonRegister);
+  useWSEvent("daemon:status_changed", handleDaemonRegister);
 
   const handleGoToAgents = () => {
     onClose();

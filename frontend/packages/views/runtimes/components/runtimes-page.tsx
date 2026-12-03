@@ -123,7 +123,7 @@ export function RuntimesPage({
   const handleDaemonEvent = useCallback(() => {
     qc.invalidateQueries({ queryKey: runtimeKeys.all(wsId) });
   }, [qc, wsId]);
-  useWSEvent("daemon:register", handleDaemonEvent);
+  useWSEvent("daemon:status_changed", handleDaemonEvent);
 
   const updatableIds = useUpdatableRuntimeIds(wsId);
   const now = useNowTick();

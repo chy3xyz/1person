@@ -3,7 +3,7 @@ import { api } from "@/data/api";
 
 // Runtime list — workspace-scoped. Feeds the availability dimension of the
 // presence dot via @1person/core/agents/derive-presence (status + last_seen_at).
-// Invalidated by daemon:register / sweeper-driven status changes; see
+// Invalidated by daemon:status_changed / sweeper-driven status changes; see
 // data/realtime/use-presence-realtime.ts.
 export const runtimeListOptions = (wsId: string | null) =>
   queryOptions({

@@ -15,7 +15,7 @@ import type { AgentRuntime } from "@1person/core/types";
  *
  *   - Polls every 2s while the list is empty so the UI flips to
  *     "found" the moment a runtime registers.
- *   - `daemon:register` WS event triggers an instant refetch — no
+ *   - `daemon:status_changed` WS event triggers an instant refetch — no
  *     polling lag for online users.
  *   - Auto-selects online first, falls back to the first runtime.
  *     Only runs when the user hasn't picked anything, so a manual
@@ -38,7 +38,7 @@ export function useRuntimePicker(wsId: string): {
   const handleDaemonEvent = useCallback(() => {
     qc.invalidateQueries({ queryKey: runtimeKeys.all(wsId) });
   }, [qc, wsId]);
-  useWSEvent("daemon:register", handleDaemonEvent);
+  useWSEvent("daemon:status_changed", handleDaemonEvent);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
 

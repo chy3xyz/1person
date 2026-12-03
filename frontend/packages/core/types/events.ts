@@ -41,7 +41,7 @@ export type WSEventType =
   | "member:updated"
   | "member:removed"
   | "daemon:heartbeat"
-  | "daemon:register"
+  | "daemon:status_changed"
   | "skill:created"
   | "skill:updated"
   | "skill:deleted"
@@ -445,7 +445,7 @@ export interface WSEventPayloadMap {
   // No formal payload interfaces yet — server emits domain objects clients
   // currently consume as opaque triggers (refetch on receipt).
   "daemon:heartbeat": unknown;
-  "daemon:register": unknown;
+  "daemon:status_changed": unknown;
   "skill:created": unknown;
   "skill:updated": unknown;
   "skill:deleted": unknown;

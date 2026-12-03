@@ -118,7 +118,7 @@ export function OnboardingFlow({
   /** Desktop wires this to restart the bundled daemon so a freshly
    *  installed agent CLI gets picked up on the runtime step. Web omits
    *  it — its CLI install flow already runs on the user's machine and
-   *  the embedded picker reacts to daemon:register events. */
+   *  the embedded picker reacts to daemon:status_changed events. */
   onRuntimeRefresh?: () => void | Promise<void>;
 }) {
   const { t } = useT("onboarding");

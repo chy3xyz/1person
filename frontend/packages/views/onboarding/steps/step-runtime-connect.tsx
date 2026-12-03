@@ -26,7 +26,7 @@ import { useT } from "../../i18n";
  * continuous surface.
  *
  * Data layer (`useRuntimePicker`): TanStack Query polls every 2s
- * while empty; `daemon:register` WS event invalidates instantly;
+ * while empty; `daemon:status_changed` WS event invalidates instantly;
  * default selection prefers online, falls back to first.
  *
  * Web routes to `StepPlatformFork` instead — it owns its own
