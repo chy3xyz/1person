@@ -15,7 +15,7 @@ import { Callout } from "fumadocs-ui/components/callout";
 |---|---|---|
 | `DATABASE_URL` | `postgres://1person:1person@localhost:5432/1person?sslmode=disable` | **はい** |
 | `PORT` | `8080` | いいえ（ポートを変更する場合を除く） |
-| `JWT_SECRET` | `multica-dev-secret-change-in-production` | **はい**（デフォルトは安全ではありません） |
+| `JWT_SECRET` | `change-me-in-production` | **はい**（デフォルトは安全ではありません） |
 | `APP_ENV` | 空 | **はい**（`production` である必要があります） |
 | `FRONTEND_ORIGIN` | 空 | **はい**（セルフホストは自身のドメインを設定する必要があります） |
 | `ONEPERSON_DEV_VERIFICATION_CODE` | 空 | いいえ（プロダクションでは必ず空のままにしてください） |
@@ -72,7 +72,7 @@ import { Callout } from "fumadocs-ui/components/callout";
 
 **ランタイムで適用されます**: フロントエンドはこれらの設定をランタイムに `/api/config` 経由で読み込むため、**変更してもフロントエンドのリビルドや再デプロイは不要です** — サーバーを再起動すれば適用されます。
 
-完全なセットアップ（Google Cloud Console の手順を含む）は[サインインとサインアップの設定](/auth-setup#google-oauth-configuration)にあります。
+完全なセットアップ（Google Cloud Console の手順を含む）は[サインインとサインアップの設定](/auth-setup#google-oauth-の構成)にあります。
 
 ## ファイルストレージ設定
 
@@ -130,7 +130,7 @@ S3 の前段に CloudFront を置く場合、3 つの変数が適用されます
 | `ALLOWED_EMAIL_DOMAINS` | 空 | ドメイン許可リスト（カンマ区切り）。空でない場合、リストにあるドメインのみがサインアップできます |
 | `ALLOW_SIGNUP` | `true` | サインアップのマスタースイッチ。サインアップを完全に無効にするには `false` に設定 |
 
-**直感に反する部分**: `ALLOWED_EMAIL_DOMAINS=company.io` + `ALLOW_SIGNUP=true` は「company.io または全員を許可」という意味では**なく**、**company.io のみを許可**という意味です。許可リストの層は AND セマンティクスです — 完全な決定木は[サインインとサインアップの設定 → サインアップ許可リスト](/auth-setup#restricting-who-can-sign-up)にあります。
+**直感に反する部分**: `ALLOWED_EMAIL_DOMAINS=company.io` + `ALLOW_SIGNUP=true` は「company.io または全員を許可」という意味では**なく**、**company.io のみを許可**という意味です。許可リストの層は AND セマンティクスです — 完全な決定木は[サインインとサインアップの設定 → サインアップ許可リスト](/auth-setup#誰がサインアップできるかを制限する)にあります。
 
 **招待フロー自体はサインアップ許可リストをチェックしません** — ただし、招待された人は招待を承諾する前に依然として**サインイン**できる必要があります。すでに 1Person アカウントを持っている場合（例: 別のワークスペースから）、許可リストの影響を受けずに直接承諾できます。**一度もサインアップしたことがない場合**、サインインの最初のステップ（検証コードの要求）は依然として許可リストのチェックを通過し、`ALLOW_SIGNUP=false` や `ALLOWED_EMAILS` / `ALLOWED_EMAIL_DOMAINS` によって拒否されたメールは**サインアップを完了できず、したがって招待を承諾できません**。
 
@@ -169,18 +169,17 @@ S3 の前段に CloudFront を置く場合、3 つの変数が適用されます
 
 この独立した `RATE_LIMIT_TRUSTED_PROXIES` は、オートパイロット webhook リミッター（`/api/webhooks/autopilots/{token}`）を制御する `ONEPERSON_TRUSTED_PROXIES` とは**異なります**。各リミッターは自身のリストをパースするため、プロキシの背後にあるデプロイは両方を設定すべきです。
 
-## デーモンのチューニングパラメータ
+## デーモンの設定
 
-デーモンはユーザーのローカルマシン上で実行され、その設定もローカル環境変数から読み込まれます。一般的なものは次のとおりです。
+デーモンはユーザーのローカルマシン上で実行され、設定は CLI の設定ファイルと自身のフラグから読み込みます — チューニング用の環境変数は読みません。実際に読み取るものは次のとおりです。
 
-| 変数 | デフォルト | 説明 |
+| 設定 | 場所 | 既定値 |
 |---|---|---|
-| `ONEPERSON_SERVER_URL` | `ws://localhost:8080/ws` | サーバーアドレス（セルフホスト: 自身のドメインに置き換えてください） |
-| `ONEPERSON_DAEMON_HEARTBEAT_INTERVAL` | `15s` | ハートビート間隔 |
-| `ONEPERSON_DAEMON_POLL_INTERVAL` | `3s` | タスクのポーリング間隔 |
-| `ONEPERSON_DAEMON_MAX_CONCURRENT_TASKS` | `20` | 最大同時タスク数 |
-| `ONEPERSON_<PROVIDER>_PATH` | CLI 名に一致 | 各 AI コーディングツールの実行ファイルへのパス（例: `ONEPERSON_CLAUDE_PATH`） |
-| `ONEPERSON_<PROVIDER>_MODEL` | 空 | 各 AI コーディングツールのデフォルトモデル |
+| サーバーアドレス | `~/.config/1person/config.json` の `server_url` — `1p login --server_url <url>` で設定 | `http://localhost:8080` |
+| デーモントークン | 同じファイルの `daemon_tokens` — `1p pair` が発行 | — |
+| ハートビート間隔 | `--heartbeat_ms` | `30000` |
+| 作業を取りに行くポーリング間隔 | `--claim_ms` | `15000` |
+| 実行する AI コーディングツール | `ONEPERSON_AGENT_PROVIDER` | 自動検出 |
 
 各パラメータがデーモンの動作にどう影響するかの完全な説明は、[デーモンとランタイム](/daemon-runtimes)を参照してください。
 
@@ -216,7 +215,7 @@ S3 の前段に CloudFront を置く場合、3 つの変数が適用されます
 
 - インストール直後、接続カードには一時的に `Connected to unknown` と表示されます。GitHub から `installation.created` webhook が届くと（通常は数秒以内）、1Person は行を実際の組織名/ユーザー名に更新し、リアルタイムブロードキャストを発行するため、開いている Settings → GitHub タブは手動更新なしで反映されます。
 
-**注:** `GITHUB_WEBHOOK_SECRET` はインストールフローの state token の署名キーとして再利用されるため、運用者は secret を 1 つだけ管理すればよいです。これは GitHub App の *Client* secret では**ありません** — Client secret は OAuth 関連であり、この連携では使われません。完全な手順は [GitHub 連携 → セルフホストのセットアップ](/github-integration#self-host-setup)を参照してください。
+**注:** `GITHUB_WEBHOOK_SECRET` はインストールフローの state token の署名キーとして再利用されるため、運用者は secret を 1 つだけ管理すればよいです。これは GitHub App の *Client* secret では**ありません** — Client secret は OAuth 関連であり、この連携では使われません。完全な手順は [GitHub 連携 → セルフホストのセットアップ](/github-integration#セルフホストのセットアップ)を参照してください。
 
 ## 使用量分析
 
@@ -233,4 +232,4 @@ S3 の前段に CloudFront を置く場合、3 つの変数が適用されます
 - [サインインとサインアップの設定](/auth-setup) — 上記の auth 関連変数を実際にどう設定するか、そして落とし穴がどこにあるか
 - [GitHub 連携](/github-integration) — `GITHUB_APP_SLUG` / `GITHUB_WEBHOOK_SECRET` を支える GitHub App をどうセットアップするか
 - [トラブルシューティング](/troubleshooting) — よくある設定ミスの症状と対処法
-- [デーモンとランタイム](/daemon-runtimes) — `ONEPERSON_DAEMON_*` パラメータが実際に何をするか
+- [デーモンとランタイム](/daemon-runtimes) — デーモンが上の設定をどう使うか

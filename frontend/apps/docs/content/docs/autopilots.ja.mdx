@@ -39,14 +39,7 @@ import { Callout } from "fumadocs-ui/components/callout";
 
 ## 一度だけ手動でトリガーする
 
-オートパイロットのデバッグ中に cron を待たないためには、手動でトリガーしてください。
-
-- UI: オートパイロット詳細ページで「Run now」をクリック
-- CLI:
-
-```bash
-1person autopilot trigger <autopilot-id>
-```
+オートパイロットのデバッグ中に cron を待たないためには、手動でトリガーしてください — オートパイロット詳細ページの「Run now」をクリックします。
 
 手動トリガーは `schedule` トリガーとまったく同じ実行フローを通り — 実行レコードの `source` フィールドのみが `manual` とマークされます。
 
@@ -55,7 +48,7 @@ import { Callout } from "fumadocs-ui/components/callout";
 オートパイロットはインバウンドの HTTP webhook でも発火できます。オートパイロット詳細ページで **Webhook** トリガーを追加すると、1Person は次のような形の一意の URL を生成します。
 
 ```
-https://<your-multica-host>/api/webhooks/autopilots/awt_…
+https://<your-1person-host>/api/webhooks/autopilots/awt_…
 ```
 
 その URL に任意の JSON を POST してください — 1Person は `source = webhook` で実行を記録し、本文を実行の `trigger_payload` として保存し、schedule トリガーとまったく同じ方法でエージェントをディスパッチします。
@@ -183,7 +176,7 @@ curl -X POST "$ONEPERSON_WEBHOOK_URL" \
 生成された URL **そのものが**認証情報です。それを持っている人は誰でもオートパイロットを発火できます。トークンのように扱ってください。
 
 - **公開のイシュースレッド、スクリーンショット、チャット履歴に貼り付けないでください。**
-- **漏洩したら交換してください** — トリガー行で「Rotate URL」をクリックするか、`1person autopilot trigger-rotate-url <autopilot-id> <trigger-id>` を実行してください。古い URL はただちに動作を停止します。
+- **漏洩したら交換してください** — トリガー行で「Rotate URL」をクリックしてください。古い URL はただちに動作を停止します。
 - 強力なソース認証が必要なソースの場合は、トリガーごとの HMAC 署名検証を待ってください。この v1 URL は bearer 方式のみをサポートします。
 - 現時点では、オートパイロットを閲覧できるワークスペースメンバーであればその webhook URL を読めます — 役割ごとのより厳格な secret の可視性は後続作業です。
 
@@ -206,7 +199,7 @@ curl -X POST "$ONEPERSON_WEBHOOK_URL" \
 
 ### セルフホスト: 公開 URL を構成する
 
-サーバーに `ONEPERSON_PUBLIC_URL` が設定されている場合（例: `https://multica.example.com`）、トリガー応答に絶対パスの `webhook_url` が含まれ、UI にはすぐにコピーできる URL が表示されます。設定しない場合、UI はクライアントの API origin から URL を構成します — デスクトップと同一オリジンの Web には問題ありませんが、カスタムのセルフホストリバースプロキシには適しません。1Person は、誤って構成されたリバースプロキシが攻撃者の制御するホストを指す webhook URL をサーバーに発行させて欺くことができないよう、`Host` / `X-Forwarded-Host` ヘッダーから公開ホストを導出しないよう意図的に設計されています。
+サーバーに `ONEPERSON_PUBLIC_URL` が設定されている場合（例: `https://1person.example.com`）、トリガー応答に絶対パスの `webhook_url` が含まれ、UI にはすぐにコピーできる URL が表示されます。設定しない場合、UI はクライアントの API origin から URL を構成します — デスクトップと同一オリジンの Web には問題ありませんが、カスタムのセルフホストリバースプロキシには適しません。1Person は、誤って構成されたリバースプロキシが攻撃者の制御するホストを指す webhook URL をサーバーに発行させて欺くことができないよう、`Host` / `X-Forwarded-Host` ヘッダーから公開ホストを導出しないよう意図的に設計されています。
 
 ## 実行履歴を見る
 

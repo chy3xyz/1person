@@ -5,7 +5,7 @@ description: サインアップからエージェントへの最初のタスク�
 
 import { Callout } from "fumadocs-ui/components/callout";
 
-このページは 1Person Cloud を最初から最後まで案内します — **サインアップ → [CLI](/cli) のインストール → [デーモン](/daemon-runtimes)の起動 → [エージェント](/agents)の作成 → 最初の[タスク](/tasks)の割り当て**。約 5 分かかります。
+このページは 1Person Cloud を最初から最後まで案内します — **サインアップ → [CLI](/cli) のビルド → [デーモン](/daemon-runtimes)の起動 → [エージェント](/agents)の作成 → 最初の[タスク](/tasks)の割り当て**。約 5 分かかります。
 
 前提条件は 1 つだけです: ローカルに [AI コーディングツール](/providers)（[OpenCode](/providers#opencode)、[Claude Code](/providers#claude-code)、[Codex](/providers#codex)、[DeepSeek Harness](/providers#deepseek-harness)、[Pi](/providers#pi) のいずれか）を少なくとも 1 つ、すでにインストールしておくこと。デーモンは起動時にこれらを自動検出する。1 つも入っていない場合でも起動はするが、`agent_tasks` 能力が登録されないため、サーバーはタスクを渡さない — エージェントを作る前に 1 つインストールしておくこと。
 
@@ -15,64 +15,58 @@ import { Callout } from "fumadocs-ui/components/callout";
 
 サインアップ後は（アカウント名から生成された）デフォルトのワークスペースに自動的に配置されます。後で名前を変更したり、新しいワークスペースを作成したりできます。
 
-## 2. 1Person CLI をインストールする
+## 2. 1Person CLI をビルドする
 
-**macOS / Linux（Homebrew 推奨）**:
-
-```bash
-brew install chy3xyz/tap/1person
-```
-
-**macOS / Linux（Homebrew なし）**:
+公開されている `1p` バイナリはまだありません。リポジトリを clone してビルドしてください（Zig 0.17.1 が必要）:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.sh | bash
+git clone https://github.com/chy3xyz/1person.git
+cd 1person/backend/zserver
+zig build
 ```
 
-**Windows（PowerShell）**:
+バイナリは `backend/zserver/zig-out/bin/1p` に出る — そのディレクトリを `PATH` に追加するか、パスを指定して呼び出してください。
 
-```powershell
-irm https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.ps1 | iex
-```
-
-インストールを確認します。
+ビルドを確認します。
 
 ```bash
-1person version
+backend/zserver/zig-out/bin/1p version
 ```
 
 ## 3. ログイン + デーモンの起動
 
-コマンド 1 つでログインとデーモンの起動を処理します。
+メールアドレスと、サーバーからそのアドレス宛に送られる認証コードでログインします:
 
 ```bash
-1person setup
+1p login --email you@example.com
 ```
 
-`1person setup` は次を実行します。
+`--code` を渡さなければ、CLI がプロンプトで認証コードを尋ねます。セッショントークンは `~/.config/1person/config.json` に保存されます。
 
-1. CLI が 1Person Cloud に接続するよう構成します
-2. ログインのためにブラウザを開きます（Web と同じメール確認コード / Google OAuth）
-3. 生成された PAT を `~/.config/1person/config.json` に保存します
-4. **デーモンを自動的に起動します** — 15 秒ごとにタスクをポーリングし、30 秒ごとにハートビートを送信し始めます
+次に、自分のワークスペースを一覧し、デーモントークンを発行します:
+
+```bash
+1p workspaces                                # 1 行につき id<TAB>name
+1p pair --workspace_id <workspace-uuid>      # デーモントークンを発行して保存する
+```
+
+最後にデーモンを動かします。サーバーが把握しているランタイムの id が必要です — Web アプリの **Runtimes** ページでランタイムを作って、その id を控えてください:
+
+```bash
+1p daemon --runtime_id <runtime-uuid>
+```
+
+`1p daemon` はフォアグラウンドで動き、Ctrl-C で止まります。15 秒ごとにタスクをポーリングし、30 秒ごとにハートビートを送ります。
 
 <Callout type="info">
-**デスクトップアプリを使用していますか？** デスクトップアプリは起動時に**デーモンを自動的に起動します** — `1person setup` を手動で実行する必要はありません。[デスクトップアプリ](/desktop-app)を参照してください。
+**デスクトップアプリを使用していますか？** デスクトップアプリは起動時に**デーモンを自動的に起動します** — `1p daemon` を手動で実行する必要はありません。[デスクトップアプリ](/desktop-app)を参照してください。
 </Callout>
-
-デーモンが実行中かどうかを確認します。
-
-```bash
-1person daemon status
-```
-
-`online` はサーバーに登録されたことを意味します。
 
 ## 4. ランタイムがオンラインか確認する
 
 Web UI で **Settings → Runtimes** に移動します。先ほど起動したデーモンが、1 つ以上のアクティブなランタイムとして表示されるはずです — ローカルにインストールされた AI コーディングツールごとに 1 つです。
 
-オフラインと表示されても慌てないでください — [トラブルシューティング → デーモンがサーバーに接続できない](/troubleshooting#daemon-cant-connect-to-the-server)を参照してください。
+オフラインと表示されても慌てないでください — [トラブルシューティング → デーモンがサーバーに接続できない](/troubleshooting#デーモンがサーバーに接続できない)を参照してください。
 
 ## 5. エージェントを作成する
 
@@ -87,19 +81,7 @@ Web UI で **Settings → Agents** に移動し、**New Agent** をクリック�
 
 ## 6. 最初のタスクを割り当てる
 
-Web UI でイシューを作成するか、CLI から作成します。
-
-```bash
-1person issue create --title "Add an ASCII architecture diagram to the README"
-```
-
-先ほど作成したエージェントにイシューを割り当てます — Web UI でアバターをクリックするか、CLI を使用します。
-
-```bash
-1person issue assign MUL-1 --to my-agent-name
-```
-
-`--to` はエージェントまたはメンバーの**名前**を受け取ります。部分文字列の一致も機能します — エージェント名が `my-code-reviewer` なら、`reviewer` でそれに解決されます。ワークスペースに名前が重複している場合は、代わりに `--to-id <uuid>`（`--to` と相互排他）を渡してください。UUID は `1person agent list --output json` または `1person workspace member list --output json` で調べられます。
+Web UI でイシューを作成し，刚才作成したエージェントに割り当てます — **Assignee** ピッカーでエージェントのアバターをクリックしてください。CLI は issue の一覧（`1p issues --workspace_id <uuid>`）を見るだけで、作成も割り当てもできません。
 
 **次にデーモンで起きること**:
 

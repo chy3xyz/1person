@@ -9,32 +9,32 @@ import { Callout } from "fumadocs-ui/components/callout";
 
 ## デーモンがサーバーに接続できない
 
-**症状**: [`1person daemon`](/cli) の `status` コマンドが `offline` または `connection refused` を表示します。サーバーログに `/api/daemon/register` や `/api/daemon/heartbeat` のリクエストが見当たりません。デーモンの仕組みについては[デーモンとランタイム](/daemon-runtimes)を参照してください。
+**症状**: デーモンが `connection refused` を表示する、またはサーバーログに `/api/daemon/register` や `/api/daemon/heartbeat` のリクエストが見当たりません。デーモンの仕組みについては[デーモンとランタイム](/daemon-runtimes)を参照してください。
 
 **考えられる原因**:
 
-1. **`ONEPERSON_SERVER_URL` が誤ったアドレスを指している** — デフォルト値は `ws://localhost:8080/ws` で、セルフホスト時は自分のサーバーアドレスに変更する必要があります
+1. **CLI が誤ったサーバーを指している** — アドレスは `~/.config/1person/config.json` の `server_url` にあります。既定値は `http://localhost:8080` なので、セルフホストでは自分のサーバーアドレスに変更する必要があります
 2. **ネットワーク / ファイアウォールによるブロック** — デーモンとサーバーが同じネットワークにいない、またはアウトバウンドトラフィックがブロックされている
-3. **トークンが期限切れまたは無効** — `1person login` を一度も実行していない、または PAT が取り消された
+3. **トークンが期限切れまたは無効** — `1p login` を一度も実行していない、またはセッショントークンが取り消された
 4. **サーバーが登録を拒否した** — ログインしたアカウントが対象のワークスペースに所属していない（register が 403 を返す）
 5. **DNS 解決の失敗** — デーモンのマシンでホスト名が解決されない
 
 **診断方法**:
 
 ```bash
-1person daemon logs --lines 100    # look for daemon-side errors
-echo $ONEPERSON_SERVER_URL          # confirm the address is set
+cat ~/.config/1person/config.json     # server_url と保存済みトークンを確認
 curl -i http://<server-host>:8080/health   # hit the server directly
 curl -i http://<server-host>:8080/readyz  # include DB + migration readiness
-cat ~/.config/1person/config.json        # verify api_token exists
-1person workspace list            # confirm you're a member of the target workspace
+1p workspaces                         # 対象のワークスペースに所属しているか確認
 ```
 
-**解決方法**: 上記の各原因を 1 つずつ対処してください。最もよくある 2 つの解決策は、**`ONEPERSON_SERVER_URL` を変更してデーモンを再起動する**こと（`1person daemon restart`）と、**ログインし直す**こと（`1person logout && 1person login`）です。
+デーモン自身の出力は、起動した端末にあります — 実際に出たエラーをそこから読み取ってください。
+
+**解決方法**: 上記の各原因を 1 つずつ対処してください。最もよくある 2 つの解決策は、**CLI を正しいサーバーに向け直す**こと（`1p login --server_url <url>` でログインし直す）と、**トークンが取り消された後にログインし直す**ことです。
 
 ## タスクが `queued` で止まる
 
-**症状**: エージェントにイシューを割り当てた後、イシューの状態はすぐに `in_progress` に変わりますが、長時間経ってもページにエージェント実行の兆候が見えません。`1person daemon status` はデーモンを `online` と表示しています。
+**症状**: エージェントにイシューを割り当てた後、イシューの状態はすぐに `in_progress` に変わりますが、長時間経ってもページにエージェント実行の兆候が見えません。Web アプリの**ランタイム**ページはデーモンのランタイムを `online` と表示しています。
 
 **考えられる原因**（頻度順）:
 
@@ -42,24 +42,24 @@ cat ~/.config/1person/config.json        # verify api_token exists
 2. **同じイシューで同じエージェントの別タスクがまだ実行中** — 同じエージェント × 同じイシューは順次実行が強制されます（重複実行の防止）
 3. **エージェントがアーカイブされている** — アーカイブ後も新しいタスクはキューに入りますが、クレームできず、5 分後にタイムアウトします（code-issue G-01）
 4. **デーモンが現在のワークスペースにこのランタイムを登録していない** — デーモンを再起動するか、UI でランタイムを選択し直してください
-5. **デーモンの接続が切れた** — 直近 45 秒間ハートビートがありません。`daemon status` が `online` と表示されるのは、ごく最近切断された状態を反映している可能性があります
+5. **デーモンの接続が切れた** — 直近 45 秒間ハートビートがありません。ランタイムが `online` と表示されるのは、ごく最近切断された状態を反映している可能性があります
 
 **診断方法**:
 
 ```bash
-1person daemon status --output json       # runtime list + last_seen_at
-1person agent list                         # check agent archived state
-1person issue show <issue-id>             # inspect task history
+# Web アプリのランタイムページにランタイムと last_seen_at が一覧表示されます
+1p agents --workspace_id <workspace-uuid>   # ワークスペースのエージェントを一覧
+1p issues --workspace_id <workspace-uuid>   # ワークスペースの issue を一覧
 ```
 
 サーバー側（セルフホスト）では、`"no_tasks"` / `"no_capacity"` を grep してクレームの結果を確認できます。
 
 **解決方法**:
 
-- 同時実行が満杯 → 実行中のタスクが終わるのを待つか、`1person agent update <id> --max-concurrent-tasks 10` で上限を引き上げてください
+- 同時実行が満杯 → 実行中のタスクが終わるのを待つか、エージェントの設定（同時実行タスクの上限）で上限を引き上げてください
 - 同一イシューの順次実行 → 前のタスクが終わるのを待つか、別のエージェントに割り当て直してください
-- エージェントがアーカイブされている → `1person agent restore <id>`
-- ランタイム未登録 → `1person daemon restart` するとデーモンが再登録します
+- エージェントがアーカイブされている → Web アプリの **Agents** ページで復元してください
+- ランタイム未登録 → Ctrl-C でデーモンを止めて `1p daemon` をもう一度実行します。起動時に再登録されます
 
 ## WebSocket が接続できない
 
@@ -80,7 +80,7 @@ cat ~/.config/1person/config.json        # verify api_token exists
 
 **解決方法**:
 
-- Origin エラー → サーバーの `.env` に `FRONTEND_ORIGIN=https://multica.yourdomain.com` を設定（またはカンマ区切りの `CORS_ALLOWED_ORIGINS`）し、サーバーを再起動してください
+- Origin エラー → サーバーの `.env` に `FRONTEND_ORIGIN=https://1person.yourdomain.com` を設定（またはカンマ区切りの `CORS_ALLOWED_ORIGINS`）し、サーバーを再起動してください
 - プロトコルの不一致 → `FRONTEND_ORIGIN` のプロトコルがフロントエンドと一致しているか確認してください
 - リバースプロキシ → Nginx に `proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";` を追加してください
 - クッキーの期限切れ → ページを再読み込みしてログインし直してください
@@ -118,7 +118,7 @@ docker compose -f docker-compose.selfhost.yml logs backend | grep "EmailService:
 
 **解決方法**:
 
-- API キーの欠落 → [サインインとサインアップの構成 → メールの仕組み](/auth-setup#how-email--verification-code-sign-in-works)に従って構成し、サーバーを再起動してください
+- API キーの欠落 → [サインインとサインアップの構成 → メールの仕組み](/auth-setup#メール--認証コードログインの仕組み)に従って構成し、サーバーを再起動してください
 - ドメイン未検証 → Resend コンソールで DNS 検証フローを実行してください（SPF / DKIM レコードを追加）
 - 緊急時（内部テスト）→ サーバーログの `[DEV]` の下に出力されたコードをコピーしてください
 
@@ -172,7 +172,7 @@ docker exec <container> env | grep -E 'APP_ENV|ONEPERSON_DEV_VERIFICATION_CODE'
 **解決方法**:
 
 - プロダクションでは `ONEPERSON_DEV_VERIFICATION_CODE` を空のままにし、Resend を構成して実際のコードを使用してください
-- ローカル開発や内部テストの場合は、サーバーログから生成されたコードをコピーするか、`APP_ENV=development` と `ONEPERSON_DEV_VERIFICATION_CODE=888888` を設定してください — 公開インスタンスでは固定コードを絶対に有効にしないでください（詳細は[サインインとサインアップの構成 → 固定のローカルテストコード](/auth-setup#fixed-local-testing-codes)を参照）
+- ローカル開発や内部テストの場合は、サーバーログから生成されたコードをコピーするか、`APP_ENV=development` と `ONEPERSON_DEV_VERIFICATION_CODE=888888` を設定してください — 公開インスタンスでは固定コードを絶対に有効にしないでください（詳細は[サインインとサインアップの構成 → 固定のローカルテストコード](/auth-setup#固定ローカルテストコード)を参照）
 
 ## 使用量ダッシュボードが 0 のままになる
 
@@ -214,7 +214,7 @@ SELECT jobname, schedule, database, active FROM cron.job;
 - 少なくとも 1 つのバックエンドレプリカでスケジューラーが実際に動作していることを確認してください — 30 秒ごとに `sys_cron_executions` の `rollup_task_usage_hourly` に SUCCESS 行が追加されているはずです。
 - SQL パスを検証するため、rollup を手動で一度呼び出してください: `SELECT rollup_task_usage_hourly();` — ダッシュボードを再読み込みしてください。数値が表示されれば SQL 関数は問題なく、スケジューラーのクレーム経路に問題があります。
 - migration `113_sys_cron_executions` がまだ適用されていない場合は、バックエンドを再起動してマイグレーションを実行するか、手動で `migrate up` を呼び出してください。
-- インプロセススケジューラー以前のレガシー `pg_cron` 履歴がある場合でも、SQL 関数は内部で advisory lock 4246 を保持するため二重書き込みは発生しません — オプションの `cron.unschedule` クリーンアップについては [セルフホストクイックスタート → 使用量ロールアップ](/self-host-quickstart#7-usage-rollup-no-operator-action-required) を参照してください。
+- インプロセススケジューラー以前のレガシー `pg_cron` 履歴がある場合でも、SQL 関数は内部で advisory lock 4246 を保持するため二重書き込みは発生しません — オプションの `cron.unschedule` クリーンアップについては [セルフホストクイックスタート → 使用量ロールアップ](/self-host-quickstart#7-使用量ロールアップオペレーターの操作は不要) を参照してください。
 
 ## マイグレーション `103` が `refusing to drop legacy daily rollups` で失敗する
 
@@ -242,25 +242,26 @@ MUL-2957 以降、migrate コマンドは migration `103` を適用する直前�
      ./backfill_task_usage_hourly --sleep-between-slices=2s
 
    # Kubernetes
-   kubectl -n 1person exec deploy/multica-backend -- \
+   kubectl -n 1person exec deploy/1person-backend -- \
      ./backfill_task_usage_hourly --sleep-between-slices=2s
    ```
 
 2. アップグレードを再実行してください — バックエンドコンテナを再起動するだけで十分で、マイグレーションは起動時に実行されます。これでガードが最新のウォーターマークを確認し、`103` の適用を許可します。
-3. インプロセススケジューラーがウォーターマークを進め続けます — [セルフホストクイックスタート → 使用量ロールアップ](/self-host-quickstart#7-usage-rollup-no-operator-action-required) を参照してください。
+3. インプロセススケジューラーがウォーターマークを進め続けます — [セルフホストクイックスタート → 使用量ロールアップ](/self-host-quickstart#7-使用量ロールアップオペレーターの操作は不要) を参照してください。
 
 `--sleep-between-slices=2s` は、数年分の履歴を持つプロダクションデータベースにとって控えめなデフォルト値です。直近 N か月のみを保持し、それより古いバケットを永久に放棄してもかまわない場合は `--months-back N --force-partial` を使用してください。
 
 ## ポートの競合
 
-**症状**: `1person server` や `1person daemon start` が `address already in use` で失敗します。
+**症状**: `make server` や `1p daemon` が `address already in use` で失敗します。
 
 **考えられる原因**:
 
 1. **サーバーポートが使用中**（デフォルト `8080`）
-2. **デーモンの health ポートが使用中**（デフォルト `19514`、プロファイルごとにハッシュでオフセット）
-3. **Web 開発サーバーのポート競合**（`3000` / `5173`）
-4. **ポートに対する権限不足**（`< 1024` の特権ポートのバインドには sudo が必要）
+2. **Web 開発サーバーのポート競合**（`3000` / `5173`）
+3. **ポートに対する権限不足**（`< 1024` の特権ポートのバインドには sudo が必要）
+
+単体で動くデーモンはローカルポートをバインドしません — サーバーへ外向きに接続するだけです。
 
 **診断方法**:
 
@@ -278,10 +279,9 @@ netstat -ano | findstr :8080    # Windows
 
 | 構成要素 | 場所 | コマンド |
 |---|---|---|
-| **デーモン** | `~/.1person/daemon.log`（バックグラウンドモード）またはフォアグラウンドの stdout | `1person daemon logs -f --lines 100` |
+| **デーモン** | `1p daemon` を実行した端末の stdout | 直接確認 |
 | **サーバー（Docker）** | コンテナの stdout | `docker logs -f <container>` |
-| **サーバー（systemd）** | journal | `journalctl -u multica-server -f` |
 | **フロントエンド（dev）** | `pnpm dev` を実行中のターミナル | 直接確認 |
 | **フロントエンド（ブラウザ）** | DevTools → Console | `F12` を押す |
 
-より詳細なデーモンログが必要な場合は、デーモンをバックグラウンドからフォアグラウンドに移してください: `1person daemon stop && 1person daemon start --foreground`。
+単体で動くデーモンにはログファイルもバックグラウンドモードもありません — 起動した端末にそのまま書かれます。

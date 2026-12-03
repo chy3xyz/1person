@@ -87,7 +87,7 @@ PR をマージ**せずに**クローズした場合は、PR カードの状態�
 | フィールド | 値 |
 |---|---|
 | **GitHub App name** | 見分けやすい名前、例: `1Person` または `1Person (staging)`。 |
-| **Homepage URL** | 1Person フロントエンド、例: `https://multica.example.com`。 |
+| **Homepage URL** | 1Person フロントエンド、例: `https://1person.example.com`。 |
 | **Callback URL** | 空欄のままにしてください — 1Person は OAuth ユーザー ID を使用しません。 |
 | **Setup URL** | `https://<api-host>/api/github/setup`。**「Redirect on update」をチェックしてください。** |
 | **Webhook → Active** | 有効。 |
@@ -100,7 +100,7 @@ PR をマージ**せずに**クローズした場合は、PR カードの状態�
 
 **Create GitHub App** の後、App の詳細ページから 2 つのことを控えておいてください。
 
-- 上部の **public link** — その末尾が slug です。`https://github.com/apps/multica-acme` → slug = `multica-acme`。
+- 上部の **public link** — その末尾が slug です。`https://github.com/apps/1person-acme` → slug = `1person-acme`。
 - 先ほど生成した **webhook secret**（後で GitHub から読み戻すことはできません — 今すぐ保存してください）。
 
 <Callout type="warning">
@@ -112,7 +112,7 @@ PR をマージ**せずに**クローズした場合は、PR カードの状態�
 API サーバーで:
 
 ```dotenv
-GITHUB_APP_SLUG=multica-acme
+GITHUB_APP_SLUG=1person-acme
 GITHUB_WEBHOOK_SECRET=<the webhook secret you generated>
 
 # 任意（推奨）— インストール時点で接続済みアカウント名を取得できるため、

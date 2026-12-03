@@ -57,7 +57,7 @@ make selfhost
 <Callout type="warning">
 **`docker-compose.selfhost.yml` はデフォルトで `APP_ENV` を `production` に設定し**、`ONEPERSON_DEV_VERIFICATION_CODE` を空のままにするため、公開インスタンスには固定コードがありません。
 
-`ONEPERSON_DEV_VERIFICATION_CODE` はローカルまたは非公開のテスト自動化でのみ設定してください。`APP_ENV` が non-production のときに固定コードが有効になっていると、コードをリクエストできる誰もがその固定値でサインインできてしまいます。[認証設定 → 固定のローカルテストコード](/auth-setup#fixed-local-testing-codes)を参照してください。
+`ONEPERSON_DEV_VERIFICATION_CODE` はローカルまたは非公開のテスト自動化でのみ設定してください。`APP_ENV` が non-production のときに固定コードが有効になっていると、コードをリクエストできる誰もがその固定値でサインインできてしまいます。[認証設定 → 固定のローカルテストコード](/auth-setup#固定ローカルテストコード)を参照してください。
 
 公開デプロイの前には、`.env` に `APP_ENV=production` が設定され、`ONEPERSON_DEV_VERIFICATION_CODE` が空であることを必ず確認してください。
 </Callout>
@@ -127,7 +127,7 @@ RESEND_FROM_EMAIL=noreply@yourdomain.com
 
 その後、再起動します: `docker compose -f docker-compose.selfhost.yml restart backend`。再起動時、バックエンドはどのプロバイダーを選んだかを出力します（`EmailService: SMTP relay …` / `Resend API` / `DEV mode`）— 認証情報は決してログに残らないため、この行はヘルプを求めるときに共有しても安全です。
 
-追加の認証構成（OAuth、サインアップの許可リスト）と SMTP 変数の完全なリファレンスは、[認証設定](/auth-setup)と[環境変数 → メール](/environment-variables#email-configuration)を参照してください。
+追加の認証構成（OAuth、サインアップの許可リスト）と SMTP 変数の完全なリファレンスは、[認証設定](/auth-setup)と[環境変数 → メール](/environment-variables#メール設定)を参照してください。
 
 ## 4. 初回ログイン + ワークスペースの作成
 
@@ -140,36 +140,37 @@ RESEND_FROM_EMAIL=noreply@yourdomain.com
 
 ## 5. CLI を自分のサーバーに向ける
 
-CLI のインストールは [Cloud クイックスタート → 2. CLI をインストールする](/cloud-quickstart#2-install-the-multica-cli) と同じです — Homebrew / スクリプト / PowerShell のいずれかを選んでください。
+CLI のビルドは [Cloud クイックスタート → 2. 1Person CLI をビルドする](/cloud-quickstart#2-1person-cli-をビルドする) と同じです — リポジトリを clone してビルドします。
 
 ### 5a. 同じマシン
 
-CLI とサーバーが同じホストで動作している場合、デフォルト値ですでに動作します。
+CLI とサーバーが同じホストで動作している場合、デフォルト値ですでに動作します — バックエンドに直接ログインします。
 
 ```bash
-1person setup self-host
+1p login --server_url http://localhost:8080
 ```
 
-これにより CLI が `http://localhost:8080`（バックエンド）と `http://localhost:3000`（フロントエンド）を指すようになり、ブラウザログインを案内し、PAT をローカルに保存して、**デーモンを自動的に起動します**。
+これによりセッショントークンが `~/.config/1person/config.json` に保存されます。次にデーモントークンを発行して、デーモンを起動します。
+
+```bash
+1p pair --workspace_id <workspace-uuid>
+1p daemon --runtime_id <runtime-uuid>
+```
 
 ### 5b. マシン間: リバースプロキシを前に置く
 
 compose スタックは `127.0.0.1` でのみ待ち受けるため、別のマシンにあるデーモンは `http://<server-ip>:8080` に直接接続できません — そして、そうなることを望むべきでもありません。さもなければサーバーのシークレットが公開インターネットから到達可能になってしまうからです。TLS を終端し、`127.0.0.1:8080`（バックエンド）と `127.0.0.1:3000`（フロントエンド）へ転送するリバースプロキシをサーバーに置き、CLI を公開 HTTPS URL に向けてください。
 
 ```bash
-1person setup self-host \
-  --server-url https://<your-domain> \
-  --app-url https://<your-domain>
+1p login --server_url https://<your-domain>
 ```
 
-<Callout type="info">
-フラグより環境変数を使いたい場合は、対応するフラグを省略すると `setup self-host` が `ONEPERSON_SERVER_URL` と `ONEPERSON_APP_URL` を読み取ります（両方設定した場合はフラグが優先されます）。`ONEPERSON_SERVER_URL` は[環境変数](/environment-variables)で示される `ws://…/ws` というデーモン形式も受け付け、HTTP ベース URL に正規化します。
-</Callout>
+CLI はこのアドレスを設定ファイルに保存し、以後のすべてのリクエストに用它ます。
 
 単一のホスト名でフロントエンドとバックエンドの両方を前段に置く（デーモンと Web アプリの両方に必要な WebSocket サポートを含む）最小限の Caddyfile は次のとおりです。
 
 ```nginx
-multica.example.com {
+1person.example.com {
     # WebSocket route — must come before the catch-all
     @ws path /ws /ws/*
     handle @ws {
@@ -188,13 +189,13 @@ multica.example.com {
 }
 ```
 
-プロキシを立ち上げたら、サーバーの `.env` に `FRONTEND_ORIGIN=https://multica.example.com` を設定してバックエンドを再起動してください — そうしないと WebSocket の origin チェックがブラウザを拒否します（[トラブルシューティング → WebSocket が接続できない](/troubleshooting#websocket-cant-connect)）。
+プロキシを立ち上げたら、サーバーの `.env` に `FRONTEND_ORIGIN=https://1person.example.com` を設定してバックエンドを再起動してください — そうしないと WebSocket の origin チェックがブラウザを拒否します（[トラブルシューティング → WebSocket が接続できない](/troubleshooting#websocket-が接続できない)）。
 
 [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) も堅実な選択肢です — ホストにポートを一切公開せずに TLS と公開ホスト名を提供してくれます。Nginx で同等に構成する方法（`app.` / `api.` を別々のホスト名に分離、WebSocket 用の `proxy_set_header Upgrade`）も同じくらいうまく動作します。重要な要件は、TLS の終端と `/ws` での `Upgrade` ヘッダーの転送です。
 
 ## 6. エージェントの作成 + 最初のタスクの割り当て
 
-Cloud と同じ流れです — [Cloud クイックスタート → ステップ5-6](/cloud-quickstart#5-create-an-agent)を参照してください。
+Cloud と同じ流れです — [Cloud クイックスタート → ステップ5-6](/cloud-quickstart#5-エージェントを作成する)を参照してください。
 
 <span id="7-usage-rollup-no-operator-action-required" />
 
@@ -219,14 +220,14 @@ SELECT cron.unschedule('rollup_task_usage_hourly')
 
 ## Kubernetes デプロイ（代替手段）
 
-すでに Kubernetes クラスターを運用している場合、リポジトリには `deploy/helm/multica/` に Helm チャートも同梱されています。k8s 用の `make selfhost` に相当します — 同じバックエンドイメージ、フロントエンドイメージ、`pgvector/pgvector:pg17` の Postgres を Deployment / Service / Ingress としてパッケージングし、`values.yaml` からレンダリングされた1つの `ConfigMap` を併せて提供します。k3s + Traefik + `local-path` を基準に作成されており、Ingress コントローラーとデフォルトの `ReadWriteOnce` StorageClass があるあらゆるクラスターで動作するはずです。
+すでに Kubernetes クラスターを運用している場合、リポジトリには `backend/deploy/helm/1person/` に Helm チャートも同梱されています。k8s 用の `make selfhost` に相当します — 同じバックエンドイメージ、フロントエンドイメージ、`pgvector/pgvector:pg17` の Postgres を Deployment / Service / Ingress としてパッケージングし、`values.yaml` からレンダリングされた1つの `ConfigMap` を併せて提供します。k3s + Traefik + `local-path` を基準に作成されており、Ingress コントローラーとデフォルトの `ReadWriteOnce` StorageClass があるあらゆるクラスターで動作するはずです。
 
-このチャートは **シークレット値をテンプレート化しません**。`multica-secrets` という名前の Secret を名前で参照するため、実際の JWT / DB / Resend / Google キーが git や `values.yaml` に置かれる必要はまったくありません。ネームスペースと Secret を kubectl で一度作成してください。
+このチャートは **シークレット値をテンプレート化しません**。`1person-secrets` という名前の Secret を名前で参照するため、実際の JWT / DB / Resend / Google キーが git や `values.yaml` に置かれる必要はまったくありません。ネームスペースと Secret を kubectl で一度作成してください。
 
 ```bash
 kubectl create namespace 1person
 
-kubectl -n 1person create secret generic multica-secrets \
+kubectl -n 1person create secret generic 1person-secrets \
   --from-literal=JWT_SECRET="$(openssl rand -hex 32)" \
   --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)" \
   --from-literal=RESEND_API_KEY="" \
@@ -240,10 +241,10 @@ kubectl -n 1person create secret generic multica-secrets \
 ```bash
 git clone https://github.com/chy3xyz/1person.git
 cd 1person
-helm install 1person deploy/helm/multica -n 1person
+helm install 1person backend/deploy/helm/1person -n 1person
 ```
 
-デフォルト値はホスト名 `1person.dev.lan`（web）と `api.1person.dev.lan`（バックエンド）を想定しています。これらを `/etc/hosts`（またはローカル DNS）に追加し、Ingress に到達可能な任意のノード IP を指すようにしてください。別のホスト名を使うには、`deploy/helm/multica/values.yaml` をコピーして `ingress.frontend.host` / `ingress.backend.host` と、それに対応する `backend.config.appUrl` / `frontendOrigin` / `localUploadBaseUrl` / `googleRedirectUri` を編集し、`-f my-values.yaml` でインストールしてください。
+デフォルト値はホスト名 `1person.dev.lan`（web）と `api.1person.dev.lan`（バックエンド）を想定しています。これらを `/etc/hosts`（またはローカル DNS）に追加し、Ingress に到達可能な任意のノード IP を指すようにしてください。別のホスト名を使うには、`backend/deploy/helm/1person/values.yaml` をコピーして `ingress.frontend.host` / `ingress.backend.host` と、それに対応する `backend.config.appUrl` / `frontendOrigin` / `localUploadBaseUrl` / `googleRedirectUri` を編集し、`-f my-values.yaml` でインストールしてください。
 
 コールドクラスターでは、バックエンドが Postgres を待ち、migration を実行する間、数分間 `Running` 状態だが `Ready` ではないことがあります — startupProbe がこれを吸収するため、ポッドは再起動されないはずです。`Ready` になったら:
 
@@ -255,12 +256,10 @@ curl -H "Host: api.1person.dev.lan" http://<ingress-ip>/healthz
 その後 `http://1person.dev.lan` を開き、上記の [ステップ4 — 初回ログイン](#4-first-login--create-a-workspace)から続けてください。CLI を Ingress のホスト名に向けます。
 
 ```bash
-1person setup self-host \
-  --server-url http://api.1person.dev.lan \
-  --app-url http://1person.dev.lan
+1p login --server_url http://api.1person.dev.lan
 ```
 
-チャートを変更せずに最新のイメージだけを取得するには、`kubectl -n 1person rollout restart deploy/multica-backend deploy/multica-frontend` を実行してください。特定の 1Person リリースに固定するには、values ファイルで `images.backend.tag` / `images.frontend.tag` を設定して `helm upgrade` を実行してください。`helm -n 1person uninstall 1person` はワークロードを削除しますが、PVC と Secret は保持します。`kubectl delete namespace 1person` はすべてを消去します。
+チャートを変更せずに最新のイメージだけを取得するには、`kubectl -n 1person rollout restart deploy/1person-backend deploy/1person-frontend` を実行してください。特定の 1Person リリースに固定するには、values ファイルで `images.backend.tag` / `images.frontend.tag` を設定して `helm upgrade` を実行してください。`helm -n 1person uninstall 1person` はワークロードを削除しますが、PVC と Secret は保持します。`kubectl delete namespace 1person` はすべてを消去します。
 
 完全なリファレンス — 3つのログインモード、web イメージにビルド時に焼き込まれた `REMOTE_API_URL` に対する `backend` ExternalName の回避策、リソース制限、TLS — は、リポジトリの [`SELF_HOSTING.md`](https://github.com/chy3xyz/1person/blob/main/SELF_HOSTING.md#kubernetes-deployment-alternative) にあります。
 
@@ -268,8 +267,8 @@ curl -H "Host: api.1person.dev.lan" http://<ingress-ip>/healthz
 
 - **バックエンドが起動しない**: `docker compose -f docker-compose.selfhost.yml logs backend` でコンテナのログを確認してください。たいていは `.env` の不正な `DATABASE_URL` または `JWT_SECRET` が原因です
 - **認証コードが届かない**: メールバックエンドが構成されていない場合（Resend も SMTP もない）→ `docker compose logs backend` で `[DEV] Verification code` を探してください
-- **WebSocket が接続できない**: 公開デプロイでは、`FRONTEND_ORIGIN` を実際のフロントエンドのドメインに必ず設定する必要があります。[トラブルシューティング → WebSocket が接続できない](/troubleshooting#websocket-wont-connect)を参照してください
-- **使用量 / ランタイムのダッシュボードがゼロのまま**: `rollup_task_usage_hourly()` がスケジューリングされていません — 上記の [ステップ7](#7-usage-rollup-no-operator-action-required)と[トラブルシューティング → 使用量ダッシュボードがゼロと表示される](/troubleshooting#usage-dashboard-stays-at-zero)を参照してください
+- **WebSocket が接続できない**: 公開デプロイでは、`FRONTEND_ORIGIN` を実際のフロントエンドのドメインに必ず設定する必要があります。[トラブルシューティング → WebSocket が接続できない](/troubleshooting#websocket-が接続できない)を参照してください
+- **使用量 / ランタイムのダッシュボードがゼロのまま**: `rollup_task_usage_hourly()` がスケジューリングされていません — 上記の [ステップ7](#7-usage-rollup-no-operator-action-required)と[トラブルシューティング → 使用量ダッシュボードがゼロと表示される](/troubleshooting#使用量ダッシュボードが-0-のままになる)を参照してください
 - **`migrate up` が `refusing to drop legacy daily rollups` で失敗する**: `v0.3.4 → v0.3.5+` のアップグレード経路ガードです。MUL-2957 以降、migrate コマンドは migration 103 を適用する前に自動でバックフィルを実行します — [ステップ7](#7-usage-rollup-no-operator-action-required)を参照してください
 
 ## 次のステップ
