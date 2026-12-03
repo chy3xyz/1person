@@ -149,7 +149,7 @@ make db-reset         # Drop + recreate current env's DB, then re-run migrations
 
 ### CI Requirements
 
-CI runs on Node 22 with a `pgvector/pgvector:pg17` PostgreSQL service. zserver (Zig 0.17) is built via `zserver-ci.yml` / `migrate.yml`. See `.github/workflows/ci.yml`.
+CI runs on Node 22 with a `pgvector/pgvector:pg17` PostgreSQL service. zserver (Zig 0.17) is built via `zserver-ci.yml` / `migrate.yml`. The Playwright end-to-end suite runs against a real backend and frontend in `e2e.yml`. See `.github/workflows/ci.yml`.
 
 ### Worktree Support
 
@@ -369,6 +369,12 @@ reports success), and `zig build test --summary all` prints the total test
 count — if the count did not go up, the new tests are not in the binary.
 
 ### E2E tests
+
+The suite runs in CI (`.github/workflows/e2e.yml`) against a real backend, a
+real frontend and a real Postgres. It runs against `next dev`, which compiles
+a route on its first request — so the Playwright worker count is pinned in
+`frontend/playwright.config.ts` (one worker on CI, two locally). A run that
+oversubscribes the machine fails on timeouts, not on real defects.
 
 E2E tests should be self-contained. Use the `TestApiClient` fixture for data setup/teardown:
 

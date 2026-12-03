@@ -1,0 +1,177 @@
+name: E2E
+
+# Playwright end-to-end suite: a real backend (zserver), a real frontend
+# (next dev) and a real Postgres.
+#
+# The suite runs against `next dev`, which compiles a route on its first
+# request. That is why the worker count is pinned in
+# frontend/playwright.config.ts — on CI it is one worker, because a
+# GitHub runner has far fewer cores than a dev box, and an oversubscribed
+# run fails on timeouts rather than on real defects.
+#
+# Lives at the repo root because GitHub Actions ignores workflows in
+# nested .github directories.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "backend/zserver/**"
+      - ".github/workflows/e2e.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - "backend/zserver/**"
+      - ".github/workflows/e2e.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  playwright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: 1person
+          POSTGRES_USER: 1person
+          POSTGRES_PASSWORD: 1person
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U 1person -d 1person"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://1person:1person@localhost:5432/1person?sslmode=disable
+      JWT_SECRET: test-secret
+      # The suite signs in several accounts in a short burst. The shipped
+      # per-IP auth rate limit (5 send-code per minute) rejects that, so
+      # this throwaway backend gets a relaxed budget. The product default
+      # is untouched.
+      RATE_LIMIT_AUTH: "200"
+      RATE_LIMIT_AUTH_VERIFY: "200"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install
+
+      - name: Install the Playwright browser
+        # `--with-deps` pulls the system libraries Chromium needs; the
+        # runner image does not ship them.
+        working-directory: frontend
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Install libpq headers (Postgres client lib)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libpq-dev postgresql-client
+
+      - name: Install Zig (pinned 0.17.1)
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          bash backend/zserver/scripts/install-zig.sh "${GITHUB_WORKSPACE}/.zig"
+          echo "${GITHUB_WORKSPACE}/.zig" >> "${GITHUB_PATH}"
+
+      - name: Prefetch Zig dependencies
+        # Same reason as in zserver-ci.yml: `zig build` downloads zfinal/zcli
+        # over plain HTTPS, and that download neither retries nor upgrades a
+        # proxy CONNECT tunnel to TLS. Seeding the package cache first means
+        # the build itself never touches the network, and every package is
+        # hash-checked against build.zig.zon before it is accepted.
+        working-directory: ${{ github.workspace }}
+        run: bash backend/zserver/scripts/prefetch-deps.sh "${GITHUB_WORKSPACE}/.zig"
+
+      - name: Build the backend
+        working-directory: backend/zserver
+        run: zig build
+
+      - name: Apply migrations
+        working-directory: backend/zserver
+        run: ./zig-out/bin/zserver migrate
+
+      - name: Run the Playwright suite
+        # The backend and the frontend start in the same step as the suite:
+        # a background process started in one step does not reliably survive
+        # into the next one, and the suite needs both up before its global
+        # setup logs in.
+        working-directory: frontend
+        run: |
+          set -uo pipefail
+
+          BACKEND_LOG=/tmp/1person-e2e-backend.log
+          FRONTEND_LOG=/tmp/1person-e2e-frontend.log
+          BACKEND_DIR="${GITHUB_WORKSPACE}/backend/zserver"
+
+          # The backend resolves its upload directory ("uploads") against the
+          # process working directory, so it has to start in backend/zserver —
+          # otherwise the attachment the suite uploads lands in frontend/.
+          ( cd "${BACKEND_DIR}" && exec ./zig-out/bin/zserver server ) > "${BACKEND_LOG}" 2>&1 &
+
+          pnpm --filter=@1person/web dev > "${FRONTEND_LOG}" 2>&1 &
+
+          cleanup() {
+            # `pnpm --filter=@1person/web dev` spawns `next dev` as a child
+            # that does not die with its parent, so the pattern is matched
+            # directly. The job is the only thing running on the runner, so
+            # a blunt match is safe here.
+            pkill -f "zig-out/bin/zserver server" 2>/dev/null || true
+            pkill -f "next dev" 2>/dev/null || true
+            pkill -f "next-server" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          wait_for() {
+            local port=$1 name=$2 max=${3:-120}
+            local i=0
+            while [ "${i}" -lt "${max}" ]; do
+              if curl -sf "http://localhost:${port}" > /dev/null 2>&1 \
+                || curl -sf "http://localhost:${port}/health" > /dev/null 2>&1; then
+                echo "  ${name} ready (${i}s)"
+                return 0
+              fi
+              sleep 1
+              i=$((i + 1))
+            done
+            echo "::error::${name} did not start within ${max}s"
+            return 1
+          }
+
+          wait_for 8080 backend 90 || { tail -n 50 "${BACKEND_LOG}"; exit 1; }
+          wait_for 3000 frontend 240 || { tail -n 50 "${FRONTEND_LOG}"; exit 1; }
+
+          pnpm exec playwright test
+          EXIT=$?
+
+          if [ "${EXIT}" -ne 0 ]; then
+            echo "==> backend log (tail)"
+            tail -n 100 "${BACKEND_LOG}" || true
+            echo "==> frontend log (tail)"
+            tail -n 100 "${FRONTEND_LOG}" || true
+          fi
+
+          exit "${EXIT}"
