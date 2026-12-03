@@ -113,13 +113,13 @@ backend/zserver/zig-out/bin/1p --help
 
 ## CLI를 최신으로 유지하기
 
-`1p update`는 최신 릴리스를 내려받고 checksum을 확인한 뒤 바이너리를 교체합니다:
+`1p update`는 최신 릴리스를 내려받고 checksum을 확인한 뒤 지정한 바이너리를 교체합니다:
 
 ```bash
-1p update
+1p update --target /usr/local/bin/1person
 ```
 
-`--from`은 다른 릴리스 기준을, `--target`은 다른 바이너리 경로를 가리킵니다.
+`--target`은 필수입니다 — CLI는 자기 자신의 경로를 찾지 못하므로 자신을 제자리에서 교체할 수 없습니다. `--from`은 다른 릴리스 기준을 가리킵니다.
 
 <Callout type="info">
 출간된 `1p` 릴리스가 아직 없기 때문에 `1p update`로 내려받을 수 있는 파일은 오늘 없습니다. 대신 소스에서 다시 빌드하세요.

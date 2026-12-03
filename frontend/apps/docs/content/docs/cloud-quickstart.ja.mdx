@@ -38,10 +38,12 @@ backend/zserver/zig-out/bin/1p version
 メールアドレスと、サーバーからそのアドレス宛に送られる認証コードでログインします:
 
 ```bash
-1p login --email you@example.com
+1p login --server_url https://api.1person.xyz --email you@example.com
 ```
 
 `--code` を渡さなければ、CLI がプロンプトで認証コードを尋ねます。セッショントークンは `~/.config/1person/config.json` に保存されます。
+
+ここでは `--server_url` が必要です — CLI の既定値は `http://localhost:8080` で、`https://api.1person.xyz` が 1Person Cloud の背後にあるホスト型 API です。以後のコマンドはログイン時に保存されたサーバー URL を再利用します。
 
 次に、自分のワークスペースを一覧し、デーモントークンを発行します:
 
@@ -66,7 +68,7 @@ backend/zserver/zig-out/bin/1p version
 
 ## 4. ランタイムがオンラインか確認する
 
-Web UI で **Settings → Runtimes** に移動します。先ほど起動したデーモンが、1 つ以上のアクティブなランタイムとして表示されるはずです — ローカルにインストールされた AI コーディングツールごとに 1 つです。
+Web UI で **Settings → Runtimes** に移動します。先ほど起動したデーモンが、1 つのアクティブなランタイムとして表示されるはずです — デーモン 1 つが登録するランタイムは 1 つだけで、検出した AI コーディングツール分になります。
 
 オフラインと表示されても慌てないでください — [トラブルシューティング → デーモンがサーバーに接続できない](/troubleshooting#デーモンがサーバーに接続できない)を参照してください。
 

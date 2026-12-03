@@ -38,10 +38,12 @@ backend/zserver/zig-out/bin/1p version
 이메일 주소와 서버가 보내는 인증 코드로 로그인하세요:
 
 ```bash
-1p login --email you@example.com
+1p login --server_url https://api.1person.xyz --email you@example.com
 ```
 
 `--code`를 넘기지 않으면 CLI가 코드를 물어봅니다. 세션 토큰은 `~/.config/1person/config.json`에 저장됩니다.
+
+여기서 `--server_url`이 필요합니다 — CLI의 기본값은 `http://localhost:8080`이고, `https://api.1person.xyz`가 1Person Cloud 뒤에 있는 호스팅 API입니다. 이후 명령은 로그인할 때 저장된 서버 URL을 재사용합니다.
 
 다음으로 워크스페이스를 찾아 데몬 토큰을 발급받으세요:
 
@@ -64,11 +66,9 @@ backend/zserver/zig-out/bin/1p version
 **데스크톱 앱을 사용 중이신가요?** 데스크톱 앱은 실행 시 **데몬을 자동으로 시작합니다** — `1p daemon`을 직접 실행할 필요가 없습니다. [데스크톱 앱](/desktop-app)을 참고하세요.
 </Callout>
 
-웹 앱의 **런타임** 페이지를 열어 데몬이 실행 중인지 확인하세요 — `online` 상태인 런타임은 서버에 등록된 상태입니다.
-
 ## 4. 런타임이 온라인인지 확인하기
 
-웹 UI에서 **설정 → 런타임**으로 이동하세요. 방금 시작한 데몬이 하나 이상의 활성 런타임으로 표시되어야 합니다 — 로컬에 설치된 AI 코딩 도구당 하나씩입니다.
+웹 UI에서 **설정 → 런타임**으로 이동하세요. 방금 시작한 데몬이 하나의 활성 런타임으로 표시되어야 합니다 — 데몬 하나는 런타임 하나만 등록하며, 감지한 AI 코딩 도구에 해당합니다. `online` 상태인 런타임은 서버에 등록된 상태입니다.
 
 오프라인으로 표시되더라도 당황하지 마세요 — [문제 해결 → 데몬이 서버에 연결할 수 없음](/troubleshooting#데몬이-서버에-연결되지-않음)을 참고하세요.
 

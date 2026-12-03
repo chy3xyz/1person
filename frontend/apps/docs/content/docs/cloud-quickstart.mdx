@@ -38,10 +38,12 @@ backend/zserver/zig-out/bin/1p version
 Log in with your email address and the verification code the server sends to it:
 
 ```bash
-1p login --email you@example.com
+1p login --server_url https://api.1person.xyz --email you@example.com
 ```
 
 The CLI asks for the code when you don't pass `--code`. The session token is stored in `~/.config/1person/config.json`.
+
+`--server_url` is required here: the CLI defaults to `http://localhost:8080`, and `https://api.1person.xyz` is the hosted API behind 1Person Cloud. Every later command reuses the server URL stored at login time.
 
 Next, find your workspace and mint a daemon token for it:
 
@@ -66,7 +68,7 @@ Use the same id every time you start the daemon — that is how the server recog
 
 ## 4. Verify the runtime is online
 
-In the web UI, go to **Settings → Runtimes**. The daemon you just started should appear as one or more active runtimes — one per AI coding tool installed locally.
+In the web UI, go to **Settings → Runtimes**. The daemon you just started should appear there as a single active runtime — one daemon registers one runtime, for the AI coding tool it detected.
 
 If it shows as offline, don't panic — see [Troubleshooting → Daemon can't connect to the server](/troubleshooting#daemon-cant-connect-to-the-server).
 

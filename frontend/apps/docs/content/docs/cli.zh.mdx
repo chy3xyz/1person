@@ -113,13 +113,13 @@ backend/zserver/zig-out/bin/1p --help
 
 ## 让 CLI 保持最新
 
-`1p update` 下载最新发行版，核对 checksum，然后替换二进制文件：
+`1p update` 下载最新发行版，核对 checksum，然后替换你指定的二进制文件：
 
 ```bash
-1p update
+1p update --target /usr/local/bin/1person
 ```
 
-`--from` 指向别的发行版基址，`--target` 指向别的二进制路径。
+`--target` 是必填的 —— CLI 不解析自己的路径，所以没法原地替换自身。`--from` 指向别的发行版基址。
 
 <Callout type="info">
 目前还没有发布任何 `1p` 发行版，所以 `1p update` 今天没东西可下载。改为从源码重新构建。

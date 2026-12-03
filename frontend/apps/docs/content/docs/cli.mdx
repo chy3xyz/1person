@@ -140,14 +140,14 @@ machine that runs the daemon, not the machine you type the command on.
 ## Keeping the CLI current
 
 `1p update` downloads the latest release, checks its checksum and replaces
-the binary:
+the binary you point it at:
 
 ```bash
-1p update
+1p update --target /usr/local/bin/1person
 ```
 
-`--from` points at a different release base and `--target` at a different
-binary path.
+`--target` is required — the CLI does not resolve its own path, so it cannot
+replace itself in place. `--from` points at a different release base.
 
 <Callout type="info">
 No `1p` release has been published yet, so `1p update` has nothing to download

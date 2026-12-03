@@ -113,13 +113,13 @@ backend/zserver/zig-out/bin/1p --help
 
 ## CLI を最新に保つ
 
-`1p update` は最新のリリースをダウンロードし、checksum を確かめてバイナリを置き換えます：
+`1p update` は最新のリリースをダウンロードし、checksum を確かめて指定したバイナリを置き換えます：
 
 ```bash
-1p update
+1p update --target /usr/local/bin/1person
 ```
 
-`--from` で別のリリース元を、`--target` で別のバイナリのパスを指定できます。
+`--target` は必須です — CLI は自分自身のパスを解決しないため、自分を置き換えることはできません。`--from` で別のリリース元を指定できます。
 
 <Callout type="info">
 `1p` のリリースはまだ公開されていないので、`1p update` でダウンロードできるものは今日まだありません。代わりにソースからビルドし直してください。

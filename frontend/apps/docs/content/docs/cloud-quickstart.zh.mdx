@@ -38,10 +38,12 @@ backend/zserver/zig-out/bin/1p version
 用邮箱地址登录，验证码由服务端发到这个邮箱：
 
 ```bash
-1p login --email you@example.com
+1p login --server_url https://api.1person.xyz --email you@example.com
 ```
 
 不传 `--code` 的时候 CLI 会提示你输入。会话令牌存进 `~/.config/1person/config.json`。
+
+这里必须带 `--server_url`：CLI 默认打 `http://localhost:8080`，而 `https://api.1person.xyz` 才是 1Person Cloud 背后的托管 API。之后的命令都会复用登录时存下的 server 地址。
 
 接着找到你的工作区，给它签发一枚守护进程令牌：
 
@@ -66,7 +68,7 @@ backend/zserver/zig-out/bin/1p version
 
 ## 4. 验证 Runtime 在线
 
-到 Web 界面的 **Settings → Runtimes**，你应该能看到你刚启动的守护进程作为一个或多个活跃 Runtime 列出——每款你本地装好的 AI 编程工具对应一个。
+到 Web 界面的 **Settings → Runtimes**，你应该能看到你刚启动的守护进程列为一个活跃 Runtime——一个守护进程只注册一条运行时记录，对应它探测到的那款 AI 编程工具。
 
 看到"离线"不要慌，先看 [故障排查 → 守护进程连不上服务器](/troubleshooting#守护进程连不上服务器)。
 
