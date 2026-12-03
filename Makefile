@@ -109,7 +109,9 @@ selfhost: ## Create .env if needed, then pull and start the official self-hosted
 		echo ""; \
 		echo "Next — install the CLI and connect your machine:"; \
 		echo "  brew install chy3xyz/tap/1person"; \
-		echo "  1person setup self-host"; \
+		echo "  1person login --server_url http://localhost:$${PORT:-8080}"; \
+		echo "  1person pair --workspace_id <workspace-uuid>"; \
+		echo "  1person daemon --runtime_id <runtime-uuid>"; \
 	else \
 		echo ""; \
 		echo "Services are still starting. Check logs:"; \
@@ -156,7 +158,9 @@ selfhost-build: ## Build backend/web from the current checkout and start the sel
 		echo ""; \
 		echo "Next — install the CLI and connect your machine:"; \
 		echo "  brew install chy3xyz/tap/1person"; \
-		echo "  1person setup self-host"; \
+		echo "  1person login --server_url http://localhost:$${PORT:-8080}"; \
+		echo "  1person pair --workspace_id <workspace-uuid>"; \
+		echo "  1person daemon --runtime_id <runtime-uuid>"; \
 	else \
 		echo ""; \
 		echo "Services are still starting. Check logs:"; \
