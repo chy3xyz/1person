@@ -139,7 +139,7 @@ export function createJaDict(allowSignup: boolean): LandingDict {
         {
           title: "CLI をインストールしてマシンを接続",
           description:
-            "1person setup を実行すると、OAuth の手順を案内し、デーモンを起動し、12種類の対応コーディングツール(Antigravity、Claude Code、Codex、Cursor、Copilot、Gemini、Hermes、Kimi、Kiro CLI、OpenCode、OpenClaw、Pi)をスキャンします。すでにインストール済みのものは、自動的にランタイムとして登録されます。",
+            "1p login でメールアドレスからログインし、1p daemon でワーカーループを起動します。デーモンはこのマシンにインストールされた AI コーディングツール(OpenCode、Claude Code、Codex、DeepSeek Harness、Pi)を検出し、最初に見つかったものをランタイムとして登録します。",
         },
         {
           title: "最初のエージェントを作成",
@@ -1246,6 +1246,8 @@ export function createJaDict(allowSignup: boolean): LandingDict {
         title: "CLI のほうが便利ですか?",
         sub: "サーバー、リモート開発環境、ヘッドレス環境に最適です。デスクトップと同じデーモンを、ターミナルからインストールできます。",
         installLabel: "インストール",
+        loginLabel: "ログイン",
+        pairLabel: "デーモントークンを発行",
         startLabel: "デーモンを起動",
         sshNote: "すでにサーバーに接続中ですか? 同じコマンドが SSH 上でもそのまま使えます。",
         copyLabel: "コピー",

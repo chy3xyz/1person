@@ -136,7 +136,7 @@ export function createEnDict(allowSignup: boolean): LandingDict {
       {
         title: "Install the CLI & connect your machine",
         description:
-          "Run 1person setup \u2014 it walks you through OAuth, starts the daemon, and scans for the 12 supported coding tools (Antigravity, Claude Code, Codex, Cursor, Copilot, Gemini, Hermes, Kimi, Kiro CLI, OpenCode, OpenClaw, Pi). Whichever ones you already have installed get registered as runtimes automatically.",
+          "Run 1p login to sign in with your email, then 1p daemon to start the worker loop \u2014 it detects the AI coding tools installed on this machine (OpenCode, Claude Code, Codex, DeepSeek Harness, Pi) and registers the one it finds as a runtime.",
       },
       {
         title: "Create your first agent",
@@ -1744,6 +1744,8 @@ export function createEnDict(allowSignup: boolean): LandingDict {
       title: "Prefer the CLI?",
       sub: "For servers, remote dev boxes, and headless setups. Same daemon as Desktop, installed via terminal.",
       installLabel: "Install",
+      loginLabel: "Log in",
+      pairLabel: "Mint a daemon token",
       startLabel: "Start daemon",
       sshNote: "Already on a server? Same commands work over SSH.",
       copyLabel: "Copy",

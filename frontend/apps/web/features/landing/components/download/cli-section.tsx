@@ -7,12 +7,16 @@ import { useLocale } from "../../i18n";
 
 const INSTALL_CMD =
   "curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.sh | bash";
-const SETUP_CMD = "1person setup";
+const LOGIN_CMD = "1p login --email you@example.com";
+const PAIR_CMD = "1p pair --workspace_id <workspace-uuid>";
+const DAEMON_CMD = "1p daemon --runtime_id <runtime-uuid>";
 
 /**
  * Scenario-first CLI section. Copy leans into servers / remote dev
  * boxes / headless setups rather than positioning CLI as a
- * lightweight Desktop. Two copy-and-paste command blocks.
+ * lightweight Desktop. The commands are the ones the CLI actually has:
+ * it is flat, so logging in, minting a daemon token and running the
+ * daemon are three separate commands.
  */
 export function CliSection() {
   const { t } = useLocale();
@@ -36,8 +40,20 @@ export function CliSection() {
             copiedLabel={d.copiedLabel}
           />
           <CommandBlock
+            label={d.loginLabel}
+            cmd={LOGIN_CMD}
+            copyLabel={d.copyLabel}
+            copiedLabel={d.copiedLabel}
+          />
+          <CommandBlock
+            label={d.pairLabel}
+            cmd={PAIR_CMD}
+            copyLabel={d.copyLabel}
+            copiedLabel={d.copiedLabel}
+          />
+          <CommandBlock
             label={d.startLabel}
-            cmd={SETUP_CMD}
+            cmd={DAEMON_CMD}
             copyLabel={d.copyLabel}
             copiedLabel={d.copiedLabel}
           />

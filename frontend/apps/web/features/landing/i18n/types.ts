@@ -180,6 +180,8 @@ export type LandingDict = {
       title: string;
       sub: string;
       installLabel: string;
+      loginLabel: string;
+      pairLabel: string;
       startLabel: string;
       sshNote: string;
       copyLabel: string;

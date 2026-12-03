@@ -139,7 +139,7 @@ export function createKoDict(allowSignup: boolean): LandingDict {
         {
           title: "CLI 설치하고 내 컴퓨터 연결하기",
           description:
-            "`1person setup`을 실행하면 로그인, 데몬 실행, 지원 코딩 도구 스캔까지 차례대로 안내합니다. 이미 설치된 도구는 자동으로 런타임에 등록됩니다.",
+            "1p login으로 이메일 로그인을 하고 1p daemon으로 워커 루프를 시작하세요. 데몬은 이 기기에 설치된 AI 코딩 도구(OpenCode, Claude Code, Codex, DeepSeek Harness, Pi)를 찾아 처음 발견한 것을 런타임으로 등록합니다.",
         },
         {
           title: "첫 에이전트 만들기",
@@ -1271,6 +1271,8 @@ export function createKoDict(allowSignup: boolean): LandingDict {
         title: "CLI가 더 편하신가요?",
         sub: "서버, 원격 개발 환경, headless 환경에 적합합니다. 데스크톱과 동일한 데몬을 터미널에서 바로 설치할 수 있습니다.",
         installLabel: "설치",
+        loginLabel: "로그인",
+        pairLabel: "데몬 토큰 발급",
         startLabel: "데몬 시작",
         sshNote: "이미 서버에 접속해 있나요? 같은 명령을 SSH에서도 그대로 사용할 수 있습니다.",
         copyLabel: "복사",
