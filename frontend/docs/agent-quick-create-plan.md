@@ -2,6 +2,7 @@
 
 
 > **Path note (2026-08):** repo layout is `frontend/{apps,packages}` and `backend/zserver`. Older `apps/` / `packages/` / `zserver/` mentions in this file mean those new locations.
+> **CLI note (2026-12):** the Go CLI this plan cites (`server/cmd/1person/*.go`) has been replaced by the Zig `1p` CLI at `backend/zserver/src/cli/`. Those file paths are historical and no longer exist; the proposed commands would now be added to `1p` (`backend/zserver/src/cli/`), whose shipped surface is the ten flat commands `config` / `login` / `pair` / `daemon` / `workspaces` / `agents` / `agent` / `issues` / `update` / `version`.
 > Status: Draft (设计阶段,未动工)
 > Owner: TBD
 > Last updated: 2026-05-13

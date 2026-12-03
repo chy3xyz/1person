@@ -71,8 +71,8 @@
 
 | 篇目 | 核心内容 |
 |---|---|
-| **Cloud Quickstart** | 5 分钟：signup → install CLI → `1person setup` → 第一个 agent → 第一个 issue |
-| **Self-Host Quickstart** | 10 分钟：`install.sh --with-server` → `1person setup self-host` |
+| **Cloud Quickstart** | 5 分钟：signup → install CLI → `1person login` → `1person pair` → `1person daemon` → 第一个 agent → 第一个 issue |
+| **Self-Host Quickstart** | 10 分钟：`install.sh --with-server` → `1person login --server_url <自托管地址>` |
 | **Your first task** | 从 issue 创建 → assign 给 agent → 看 agent 流式工作 → review 结果（截图 + GIF） |
 
 ### 板块 3. Concepts（17 篇 —— 灵魂）
@@ -86,8 +86,8 @@
 | 3 | **Issues** | 最核心工作对象；polymorphic assignee（member 或 agent） | **分配给 agent 会自动入队 task**；private agent 只能被 owner/admin 分配；`acceptance_criteria`/`position`/`first_executed_at` 等字段在代码里**未实装**，不写进文档 |
 | 4 | **Projects** | issue 容器；lead 可以是 agent | 非常薄（9 个字段）；删除 project 只是把 issue.project_id 设 NULL |
 | 5 | **Agents** | AI 工作者身份；provider/instructions/custom_env/custom_args/model 分别影响什么 | **`custom_env` 在 DB 里明文存储，无加密**——醒目警告；archive 用 `archived_at` 软删除；API 响应对非 owner 做 redact |
-| 6 | **Runtimes** | 一台机器 × 一个 provider 一行；注册/在线/离线生命周期 | **唯一约束 (workspace_id, daemon_id, provider)**——同一台机器同一 provider 不会有重复 runtime；daemon 重启复用旧 runtime 行 |
-| 7 | **The Daemon** | 分布式执行的灵魂；poll + heartbeat + concurrent execution | 每 30s heartbeat；75s 无心跳 → 离线；启动时调 `recover-orphans` 回收孤儿任务；max_concurrent_tasks 有双层（daemon + agent） |
+| 6 | **Runtimes** | 一条 = 一个守护进程实例；注册/在线/离线生命周期 | **唯一约束 (workspace_id, daemon_id, provider)**——同一台机器同一 provider 不会有重复 runtime；**runtime_id 由用户自己指定**，用同一个 id 重启 daemon 即复用旧 runtime 行 |
+| 7 | **The Daemon** | 分布式执行的灵魂；poll + heartbeat + concurrent execution | 每 30s heartbeat；150s 无心跳 → 离线（sweeper 每 30s 扫）；启动时调 `recover-orphans` 回收孤儿任务；max_concurrent_tasks 有双层（daemon + agent）；**前台运行**，Ctrl-C 停止 |
 | 8 | **Tasks** | 任务是什么；生命周期 queued→dispatched→running→completed/failed | **session_id mid-flight pinning**（agent 首条 system message 一到就持久化，不等完成）；失败自动重试只对 issue-sourced 任务（max_attempts=3），chat 和 autopilot 不自动重试 |
 | 9 | **Triggers & Entry Points** ← **独立页** | 5 种让 task 产生的入口：Assignment / Comment @mention / Chat / Autopilot / Rerun；每种的行为对比 | 每种的 FK 字段不同（trigger_comment_id / chat_session_id / autopilot_run_id）；**对比表**：哪种有 session resume / 自动重试 / priority 来源 / dedup |
 | 10 | **Skills** | 工作区 skill + 本地 skill；按 provider 的注入路径 | 8 种 provider 有不同 skill 根路径（Claude=`.claude/skills/`、Codex=`$CODEX_HOME/skills/`、Pi=`.pi/skills/`、etc）；skill 不参与执行，只参与上下文注入 |
@@ -103,9 +103,9 @@
 
 | 篇目 | 核心内容 |
 |---|---|
-| Assign an issue to an agent | UI + CLI 两种方式 |
+| Assign an issue to an agent | UI + API 两种方式（⚠️ 现在的 CLI 没有 assign 命令） |
 | Create and configure an agent | provider、instructions、custom_env、mcp、skills |
-| Connect a runtime (local daemon) | daemon install → login → start → 出现在 Runtimes 页 |
+| Connect a runtime (local daemon) | `1person login` → `1person pair` → `1person daemon --runtime_id <uuid>` → 出现在 Runtimes 页 |
 | Write and share a skill | 新建 / 编辑 / 挂载到 agent |
 | Import a skill from GitHub / ClawHub | import URL 的流程 |
 | Import a local skill from your machine | 通过 daemon 扫描本机 skill 目录并上传 |
@@ -114,7 +114,7 @@
 | Use the chat interface | 何时用 chat 何时用 issue、session 复用表现 |
 | Manage team members and roles | invite、角色升降、remove |
 | Configure MCP servers for an agent | JSON 配置示例、常见 MCP server |
-| Work from the terminal (CLI-first) | 纯 CLI 完成 create→assign→follow |
+| Work from the terminal (CLI-first) | CLI + API 完成 create→assign→follow（⚠️ 现在的 CLI 只读，create / assign 只能走 UI 或 API） |
 
 ### 板块 5. Self-Hosting（8 篇）
 
@@ -135,6 +135,8 @@
 
 Installation / Authentication / Setup / Daemon / Workspace / Issue / Comment / Agent / Skill / Autopilot / Project / Repo / Runtime / Config & Version
 
+> **⚠️ 现状**：现在的 CLI 只有 10 条扁平命令（`config` `login` `pair` `daemon` `workspaces` `agents` `agent` `issues` `update` `version`）。上面这份分类里，`Comment` / `Skill` / `Autopilot` / `Project` / `Repo` / `Runtime` **尚无对应 CLI 命令**——这些页是**计划中**，动笔前要先确认命令是否落地。
+
 ---
 
 ## 五、代码调研发现的 12 条必写事实
@@ -152,7 +154,7 @@ Installation / Authentication / Setup / Daemon / Workspace / Issue / Comment / A
 | 7 | 旧 assignee 取消分配后不会被取消订阅 | Subscriptions |
 | 8 | 固定本地测试验证码默认关闭；`ONEPERSON_DEV_VERIFICATION_CODE` 仅用于非 production 私有测试 | Self-Hosting → Auth |
 | 9 | Signup 白名单优先级：ALLOWED_EMAILS > ALLOWED_EMAIL_DOMAINS > ALLOW_SIGNUP | Self-Hosting → Auth |
-| 10 | One daemon ↔ many runtimes；one runtime ↔ ONE provider；同 daemon_id 重启复用旧 runtime 行 | Runtimes / Daemon |
+| 10 | One daemon ↔ **one runtime 记录**（runtime_id 由用户指定，注册时 upsert 自建）；one runtime ↔ ONE provider | Runtimes / Daemon |
 | 11 | Inbox 10 种类型，mention dedup 只在单 event 内生效 | Inbox |
 | 12 | WebSocket 是 push-only；client 写操作走 HTTP；room 按 workspace，inbox:* 用 SendToUser | Realtime & Events |
 

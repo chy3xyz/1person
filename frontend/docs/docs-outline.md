@@ -115,19 +115,13 @@ Issue 的 assignee 可以是 member（人）或 agent。这是 1Person 和传统
 
 ## 操作
 
-### 创建 Issue（CLI）
+### 创建 Issue（Web / API）
 
-```bash
-1person issue create \
-  --title "Fix login bug" \
-  --assignee @alice
-```
+**目前 CLI 没有创建 issue 的命令**——`1person issues` 只能列出工作区里的 issue。创建走 Web / 桌面端 UI，或直接调 `POST /api/issues`。
 
 ### 分配给 Agent（触发自动执行）
 
-```bash
-1person issue assign <issue-id> --agent <agent-slug>
-```
+分配给 agent 走 UI（issue 详情页的 assignee 选择器）或调 API（`PATCH /api/issues/:id` 改 `assignee_type` / `assignee_id`）；**CLI 目前只有 `1person issues` 这条只读命令**。
 
 分配给 agent 时，1Person 会立刻入队一个 task 到对应 runtime。详见
 [Assigning Issues to Agents](/docs/assign-agents)。
@@ -231,7 +225,7 @@ Issue 的 assignee 可以是 member（人）或 agent。这是 1Person 和传统
 
 ### 1.2 How 1Person Works — ⬜ Not started [v1]
 
-- **Source files**: `server/cmd/1person-daemon/`, `packages/core/`, 战略 plan 的"产品定位"段
+- **Source files**: `backend/zserver/src/cli/daemon.zig`, `packages/core/`, 战略 plan 的"产品定位"段
 - **目标读者**: P0 新用户（想先建立心智模型再动手）
 - **叙事位置**: 第二页。一张大图把 User / Issue / Agent / Runtime / Daemon / Task / Trigger 串起来。
 - **写什么**（800-1200 字 + 一张架构图）:
@@ -249,15 +243,15 @@ Issue 的 assignee 可以是 member（人）或 agent。这是 1Person 和传统
 
 ### 1.3 Quickstart (Cloud) — ⬜ Not started [v1]
 
-- **Source files**: `apps/docs/content/docs/cloud-quickstart.mdx`（现有）, `server/cmd/1person/cmd_setup.go`, `cmd_login.go`, `cmd_agent.go`, `cmd_issue.go`
+- **Source files**: `apps/docs/content/docs/cloud-quickstart.mdx`（现有）, `backend/zserver/src/cli/{login,pair,daemon}.zig`
 - **目标读者**: P0 新用户（想 5 分钟跑起来）
 - **叙事位置**: 第三页。
 - **写什么**（600-1000 字）:
-  - Signup → install CLI → `1person login` → `1person setup cloud` → 创建第一个 agent → 创建第一个 issue → 分配给 agent → 看它工作
+  - Signup → install CLI → `1person login` → `1person pair --workspace_id <id>` → `1person daemon --runtime_id <uuid>` → 在 Web 端创建第一个 agent 和第一个 issue → 分配给 agent → 看它工作
   - 每步命令可独立复制运行
   - 末尾一句："如果你想用 desktop app，参见 [Desktop App](/docs/desktop-app)"
 - **不写**: self-host（下一篇）、daemon 深入配置
-- **写前要验证**: `cmd_setup.go` 真实 flow；各命令最新 flag
+- **写前要验证**: `backend/zserver/src/cli/{login,pair,daemon}.zig` 真实 flow；各命令最新 flag
 - **⚠️ 动笔前必读**:
   - 时间承诺：5 分钟。如果步骤超过 5 分钟，减步骤或老实写更长
   - 每条命令要可复制运行
@@ -265,14 +259,14 @@ Issue 的 assignee 可以是 member（人）或 agent。这是 1Person 和传统
 
 ### 1.4 Quickstart (Self-Host) — ⬜ Not started [v1]
 
-- **Source files**: `Makefile`（selfhost target）, `docker-compose.selfhost.yml`, `.env.example`, `server/cmd/1person/cmd_setup.go`
+- **Source files**: `Makefile`（selfhost target）, `docker-compose.selfhost.yml`, `.env.example`, `backend/zserver/src/cli/login.zig`
 - **目标读者**: P0 self-host 评估者
 - **叙事位置**: Cloud Quickstart 的姐妹篇。
 - **写什么**（800-1200 字）:
   - `make selfhost` vs `make selfhost-build` 差异
   - 自动生成 JWT_SECRET
   - Migration 启动自动执行（**zero-touch upgrade** 是卖点）
-  - 第一次启动后 `1person setup self-host`
+  - 第一次启动后用 `1person login --server_url <自托管地址>` 连上自托管 server（**CLI 没有 `setup` 命令**）
   - 最小可行配置（必填 env）
   - **⚠️ 提醒 `APP_ENV=production` 的陷阱**（详细讲在 §7.2）
 - **不写**: 完整 env 表（§7.1）、Storage/Email 进阶配置（v2）
@@ -403,7 +397,7 @@ Issue 的 assignee 可以是 member（人）或 agent。这是 1Person 和传统
 
 ### 3.2 Creating & Configuring Agents — ⬜ Not started [v1]
 
-- **Source files**: `server/internal/handler/agent.go`, `server/pkg/db/queries/agent.sql`, `packages/views/agents/`, `server/cmd/1person/cmd_agent.go`
+- **Source files**: `server/internal/handler/agent.go`, `server/pkg/db/queries/agent.sql`, `packages/views/agents/`, `backend/zserver/src/cli/agent.zig`
 - **目标读者**: P1 团队管理员
 - **叙事位置**: 怎么创建一个 agent。
 - **写什么**（1200-1800 字）:
@@ -424,7 +418,7 @@ Issue 的 assignee 可以是 member（人）或 agent。这是 1Person 和传统
 
 ### 3.3 Skills — ⬜ Not started [v1]
 
-- **Source files**: `server/internal/handler/skill.go`, `server/pkg/db/queries/skill.sql`, `server/internal/daemon/execenv/context.go`（各 provider skill 注入路径）, `server/cmd/1person/cmd_skill.go`
+- **Source files**: `server/internal/handler/skill.go`, `server/pkg/db/queries/skill.sql`, `server/internal/daemon/execenv/context.go`（各 provider skill 注入路径）, `backend/zserver/src/cli/daemon.zig`（本地 skill 扫描）
 - **目标读者**: P1 重度用户、P2 agent
 - **叙事位置**: 强化 agent 能力。
 - **写什么**（1200-1800 字）:
@@ -462,34 +456,34 @@ Issue 的 assignee 可以是 member（人）或 agent。这是 1Person 和传统
 > **合并说明**：Daemon 和 Runtime 概念耦合紧密（runtime = daemon × provider），放一页讲更连贯。
 
 - **Source files**:
-  - Daemon: `server/internal/daemon/daemon.go`, `server/cmd/1person-daemon/main.go`, `server/cmd/1person/cmd_daemon.go`, `server/pkg/db/queries/daemon.sql`
+  - Daemon: `server/internal/daemon/daemon.go`, `backend/zserver/src/cli/daemon.zig`, `server/pkg/db/queries/daemon.sql`
   - Runtime: `server/pkg/db/queries/runtime.sql`, `server/internal/handler/runtime.go`, `server/migrations/004`, `server/cmd/server/runtime_sweeper.go`
 - **目标读者**: P0 运维、P1 开发者
 - **叙事位置**: 板块 4 第一篇。"为什么我的 agent 不工作" 的答疑总枢。
 - **写什么**（1500-2000 字）:
   - **Daemon 部分**:
-    - Daemon = 本地 worker，poll + 执行 + 汇报
-    - **Heartbeat 15s** / **45s offline**（⚠️ 旧 plan 写错过，必须代码核实）
-    - Poll 频率 3s
+    - Daemon = 本地 worker，poll + 执行 + 汇报（**前台运行**，Ctrl-C 停止）
+    - **Heartbeat 30s** / **150s offline**（⚠️ 旧 plan 写错过，必须代码核实）
+    - Poll 频率 15s
     - max_concurrent_tasks（daemon 20 + agent 1，双层 gate）
     - Recover-orphans（启动时把 dispatched/running 转 failed）
     - Legacy daemon_id migration（hostname → UUID 自动迁移）
     - 配置优先级（CLI flag > config file > env）
-    - CLI：`1person daemon install/login/start/stop/status/logs`
+    - CLI：`1person login` → `1person pair --workspace_id <id>` → `1person daemon --runtime_id <uuid>`
   - **Runtime 部分**:
-    - Runtime = daemon × provider
+    - Runtime = **一个守护进程注册的一条运行时记录**（`runtime_id` 由用户自己指定）
     - 唯一约束 `(workspace_id, daemon_id, provider)`
-    - 自动注册 + 重启复用
+    - 自动注册（重启时用同一个 `--runtime_id` 即复用同一行）
     - Sweeper 每 30s 扫描，7 天 offline 自动删除
 - **不写**: provider 执行细节（§4.3）、task 状态机（§4.2）
 - **写前要验证**:
-  - ⚠️ Heartbeat 是 15s 不是 30s
-  - ⚠️ Offline 阈值是 45s 不是 75s
+  - ⚠️ Heartbeat 是 30s 不是 15s
+  - ⚠️ Offline 阈值是 150s 不是 45s
   - Sweeper 间隔 + 自动删除阈值
 - **⚠️ 动笔前必读**:
   - 旧 plan 的 heartbeat / offline 数字是错的，认领者必须代码级核实
   - 这页是 support 减压神器，写好能避免大量"agent 不工作"咨询
-  - Runtime 概念反直觉，建议用图：一个 daemon 可以有多个 runtime（每 provider 一个）
+  - Runtime 概念反直觉，建议用图：**一个 daemon 只注册一条 runtime 记录**（`runtime_id` 由用户指定）；要服务第二个工作区或第二款工具得另起一个 daemon
 - **Owner**: –
 
 ### 4.2 Tasks — ⬜ Not started [v1]
@@ -573,7 +567,7 @@ Issue 的 assignee 可以是 member（人）或 agent。这是 1Person 和传统
 - **叙事位置**: 最常见触发方式。
 - **写什么**（600-1000 字）:
   - UI：issue 详情页选 agent as assignee
-  - CLI：`1person issue assign <id> --agent <agent-slug>`
+  - API：`PATCH /api/issues/:id` 改 `assignee_type` / `assignee_id`（**CLI 目前没有 assign 命令**）
   - 分配后立刻入队 task
   - Private agent 仅 owner/admin 可分配
   - 取消分配：**不自动取消订阅**
@@ -774,39 +768,36 @@ Issue 的 assignee 可以是 member（人）或 agent。这是 1Person 和传统
 
 > **合并说明**：v1 不做 14 页 CLI 详细 reference，用一页 cheatsheet 覆盖核心命令 + 认证入口。V2 再按命令组拆详细页。
 
-- **Source files**: `server/cmd/1person/main.go`（命令树）, 各 `cmd_*.go`
+- **Source files**: `backend/zserver/src/cli/main.zig`（命令表）, `login.zig`, `pair.zig`, `daemon.zig`, `config_store.zig`
 - **目标读者**: P1 开发者、P2 agent
 - **叙事位置**: Reference 板块首篇。
 - **写什么**（2000-2500 字）:
+  - **开篇一段**：CLI 只有 **10 条扁平命令**，没有嵌套子命令，flag 一律用下划线；其中 `workspaces` / `agents` / `issues` 是只读查询，其余是登录、配对、守护进程与自更新
   - **认证入口**（开头一段）:
-    - `1person login` → 拿 PAT（`1p_` 前缀）
-    - PAT 存 `~/.config/1person/config.json`
+    - `1person login` → 邮箱验证码登录（`--server_url` `--email` `--code`），拿到的**是会话 JWT，不是 PAT**
+    - 会话 JWT 存 `~/.config/1person/config.json`（0600）
+    - PAT（`1p_` 前缀）在 Settings → API Tokens 创建，给脚本 / 手动调 API 用
     - 详细 token 机制见 [Authentication & Tokens](/docs/auth-tokens)
   - **命令总览**（按功能分组，每条一行）:
-    - **Auth**：`login / auth status / auth logout`
-    - **Setup**：`setup cloud / setup self-host`
-    - **Workspace**：`workspace list / get / members`
-    - **Issue**：`issue list / get / create / update / assign / status / search / runs / rerun` + 嵌套 `issue comment` / `issue subscriber`
-    - **Project**：`project list / get / create / update / delete / status`
-    - **Agent**：`agent list / get / create / update / archive / restore / tasks` + 嵌套 `agent skills`
-    - **Skill**：`skill list / get / create / update / delete / import` + 嵌套 `skill files`
-    - **Autopilot**（命令名保留，文档里叫 Routines）：`autopilot list / get / create / update / delete / runs` + 嵌套 `autopilot trigger`
-    - **Repo**：`repo checkout`
-    - **Daemon**：`daemon install / login / start / stop / status / logs`
-    - **Runtime**：`runtime list / usage / activity / ping / update`
-    - **Misc**：`config / version / update / attachment download`
+    - **Auth / 配对**：`login` / `pair --workspace_id <id>`
+    - **Daemon**：`daemon --runtime_id <uuid>`（**前台运行**，Ctrl-C 停止）
+    - **Workspace**：`workspaces`
+    - **Issue**：`issues --workspace_id <id>`（只读）
+    - **Agent**：`agents --workspace_id <id>`（只读）/ `agent --agent_id <id> --workspace_id <id> [--local_path <绝对路径> | --clear]`
+    - **Misc**：`config` / `version` / `update`
+  - **明确不存在的命令**（避免读者照着旧文档找）：`setup`、`daemon start/stop/status/logs`、`auth status/logout`、`runtime *`、`issue/project/skill/autopilot/repo` 的子命令——这些都**没有实现**
   - 每条命令：1 行描述 + 最常用 flag
   - 末尾指引："完整 flag / exit code / examples 见 v2 详细 CLI reference（开发中）"
 - **不写**: 每条命令的深入 reference（v2）、shell completion
 - **写前要验证**: 命令总数；每条最常用 flag
 - **⚠️ 动笔前必读**:
   - 不做 14 页详细 reference，cheatsheet 级足够
-  - CLI 叫 `autopilot` 但用户文档里说 Routines，加一行说明"CLI 子命令名为 `autopilot`（将在后续版本统一）"
+  - ⚠️ 老版本 CLI（Go 时期）有一整套子命令，现在的 CLI 已经不是那个形状了——写之前先跑一遍 `1p --help`
 - **Owner**: –
 
 ### 8.2 Authentication & Tokens — ⬜ Not started [v1]
 
-- **Source files**: `server/internal/handler/auth.go`, `server/internal/middleware/auth.go`, `server/internal/middleware/daemon_auth.go`, `server/cmd/1person/cmd_auth.go`
+- **Source files**: `server/internal/handler/auth.go`, `server/internal/middleware/auth.go`, `server/internal/middleware/daemon_auth.go`, `backend/zserver/src/cli/{login,pair}.zig`
 - **目标读者**: P1 管理员、P1 开发者（用 API / CLI / daemon）
 - **叙事位置**: Reference 板块。讲"三种身份证"。
 - **写什么**（1200-1800 字）:
@@ -821,10 +812,10 @@ Issue 的 assignee 可以是 member（人）或 agent。这是 1Person 和传统
     | `/api/workspaces/:id/*` | ✓ | ✓ | ✗ |
     | `/api/daemon/*` | ✗ | ✓ | ✓ |
     | `WS /ws` | ✓（cookie）| ✓（首条消息）| - |
-  - 登录 flow（email + code / OAuth）
-  - PAT 创建 / 撤销 / 管理（UI 在 Settings，CLI 通过 `1person login`）
-  - Daemon token 生成时机（`1person daemon login`）
-  - Logout（删本地 token，不撤销 server session）
+  - 登录 flow（email + code / Google OAuth——浏览器侧；CLI 侧只走 email + code）
+  - PAT 创建 / 撤销 / 管理（UI 在 Settings → API Tokens；**CLI 的 `1person login` 存的是会话 JWT，不产生 PAT**）
+  - Daemon token 生成时机（`1person pair --workspace_id <id>`，需先 `1person login`；TTL 30 天）
+  - 退出登录：CLI **没有** logout 子命令，删掉 `~/.config/1person/config.json` 里的 token 即可（不撤销 server session）
 - **不写**: self-host 时的 auth setup（§7.2）、CLI 具体命令（§8.1）
 - **写前要验证**: Daemon Token 在 WS 的行为；JWT 过期后重连
 - **⚠️ 动笔前必读**:
@@ -841,7 +832,7 @@ Issue 的 assignee 可以是 member（人）或 agent。这是 1Person 和传统
   - **Desktop vs Web 对比表**（开篇）
   - **多 tab 系统**（per-workspace 隔离，localStorage 持久化，跨 workspace 切换时恢复上次活跃 tab）
   - **自动更新**（electron-updater + GitHub Release；Windows arm64 特殊处理 `latest-arm64.yml`；app quit 时安装）
-  - **Daemon 不内置**：desktop 只是窗口，daemon 要单独 `1person daemon start`，desktop package 里 bundle 了 CLI
+  - **Daemon 不内置**：desktop 只是窗口，daemon 要单独 `1person daemon --runtime_id <uuid>`（前台运行，Ctrl-C 停止），desktop package 里 bundle 了 CLI
   - 安装：macOS .dmg / Windows .exe / Linux .AppImage
 - **不写**:
   - Window Overlay（实现细节，用户无感知）
@@ -870,18 +861,19 @@ Issue 的 assignee 可以是 member（人）或 agent。这是 1Person 和传统
   - 7.7 Email（Resend 配置 / 邮件场景 / 未配置 fallback）
   - 7.8 Upgrading（版本 tag / migration 自动执行 / 回滚策略）
 - **板块 8**（CLI 详细 reference，从 8.1 cheatsheet 拆开）:
-  - 8.4 1person auth / login 详细
-  - 8.5 1person setup 详细
-  - 8.6 1person workspace 详细
-  - 8.7 1person issue（+comment / subscriber）详细
-  - 8.8 1person project 详细
-  - 8.9 1person agent（+skills）详细
-  - 8.10 1person skill 详细
-  - 8.11 1person autopilot 详细
-  - 8.12 1person repo 详细
-  - 8.13 1person daemon 详细
-  - 8.14 1person runtime 详细
-  - 8.15 1person config / version / update / attachment 详细
+  > **⚠️ 现状**：CLI 现在只有 10 条扁平命令（`config` `login` `pair` `daemon` `workspaces` `agents` `agent` `issues` `update` `version`）。下面标「计划中」的分组**目前没有对应 CLI 命令**，动笔前要先确认命令是否落地。
+  - 8.4 `1person login` / `pair` 详细
+  - 8.5 `1person config` 详细
+  - 8.6 `1person workspaces` 详细
+  - 8.7 `1person issues` 详细
+  - 8.8 `1person project` 详细（计划中，尚无该命令）
+  - 8.9 `1person agent` 详细
+  - 8.10 `1person skill` 详细（计划中，尚无该命令）
+  - 8.11 `1person autopilot` 详细（计划中，尚无该命令）
+  - 8.12 `1person repo` 详细（计划中，尚无该命令）
+  - 8.13 `1person daemon` 详细
+  - 8.14 `1person runtime` 详细（计划中，尚无该命令）
+  - 8.15 `1person version` / `update` 详细
 
 ---
 

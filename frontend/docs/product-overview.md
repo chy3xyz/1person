@@ -82,9 +82,9 @@
 
 ### 支持的 Coding Agent
 
-1Person **不自己训模型**，也不锁定某一家厂商。它是调度器，本地 daemon 会自动探测以下 CLI 工具并接入：
+1Person **不自己训模型**，也不锁定某一家厂商。它是调度器，本地 daemon 会自动探测 `$PATH` 上已安装的 coding CLI 并接入。
 
-Claude Code · Codex · OpenClaw · OpenCode · Hermes · Gemini · Pi · Cursor Agent · Kimi · Kiro CLI
+当前支持 5 款：OpenCode · Claude Code · Codex · DSH · Pi。daemon 按这个顺序探测，取第一个探测成功的（可用 `ONEPERSON_AGENT_PROVIDER` 指定具体某款）。
 
 每个 agent 可以配置自己的模型、API Key、环境变量、MCP 服务器。
 
@@ -101,7 +101,7 @@ Claude Code · Codex · OpenClaw · OpenCode · Hermes · Gemini · Pi · Cursor
 | **Member 成员** | 用户在某个 workspace 里的身份。一个用户在不同 workspace 可以有不同角色（owner/admin/member） | `member` |
 | **Agent 智能体** | 可被指派任务的 AI 工作者。有 profile（名字、头像、说明）、会指定 runtime 和 provider、可以配自定义 prompt 和技能 | `agent` |
 | **Runtime 运行时** | Agent 实际跑在哪里的**执行环境**。可以是用户本地机器（通过 daemon）或云端实例。**一个 runtime = 一台可以跑 agent 的机器** | `agent_runtime` |
-| **Daemon 守护进程** | 用户本地运行的后台程序，自动发现已安装的 coding CLI 并注册为 runtime，然后不停轮询 server 认领任务 | （进程，不是表） |
+| **Daemon 守护进程** | 用户本地前台运行的进程，自动发现已安装的 coding CLI 并注册为**一条** runtime 记录，然后不停轮询 server 认领任务 | （进程，不是表） |
 | **Issue 议题** | 一个工作单元——任务、bug、feature。最核心的产品对象。可以分配给人或 agent | `issue` |
 | **Comment 评论** | Issue 下的讨论回复。人和 agent 都能发。在评论里 `@某个 agent` 会自动触发这个 agent 的新任务 | `comment` |
 | **Task 任务** | Agent 执行一次 issue 所产生的一次运行。本质是"一次 agent 跑起来的会话"。队列化执行 | `agent_task_queue` |
@@ -291,14 +291,16 @@ Agent 是 1Person 的灵魂。几乎所有功能都围绕"如何让一个 agent 
 
 #### Daemon 是什么
 
-`1person` CLI 在用户的机器上启动一个后台进程（macOS launchd / Linux systemd / Windows 服务风格），它：
+`1person` CLI 在用户的机器上**前台运行**一个守护进程（Ctrl-C 停止；不注册成 launchd / systemd / Windows 服务、不写 PID 文件、不写日志文件、不监听端口，日志直接打到 stdout），它：
 
-1. **自动探测** `$PATH` 上安装的 coding CLI（`claude`, `codex`, `opencode`, `openclaw`, `hermes`, `gemini`, `pi`, `cursor-agent`, `kimi`, `kiro-cli`）
-2. 向 server **注册** 为一组 runtime（一个 CLI = 一个 runtime）
-3. 每 3 秒 **轮询** 一次 server，有任务就认领
-4. 每 15 秒 **心跳**（keepalive），报告自己还活着
+1. **自动探测** `$PATH` 上安装的 coding CLI，探测顺序固定为 `opencode` → `claude` → `codex` → `dsh` → `pi`，取第一个探测成功的
+2. 向 server **注册** 一条 runtime 记录（**一个守护进程只注册一条**；探测到 provider 时注册能力为 `agent_tasks`，探测不到则注册为空能力，server 不会给它派活）
+3. 每 15 秒 **轮询** 一次 server 取任务（`--claim_ms`）
+4. 每 30 秒 **心跳**（keepalive，`--heartbeat_ms`），报告自己还活着
 5. 认领任务后，在本机的隔离工作目录里**启动 agent CLI**，把 agent 的输出流**实时推回 server**
 6. 任务完成后上报结果、token 用量、session id 和工作目录（用于下次恢复）
+
+> **一个守护进程只服务一个工作区 + 一款工具**：守护进程令牌只绑一个工作区，所以要服务第二个工作区或第二款工具，得**另起一个守护进程**（换 `--runtime_id`；第二个工作区先 `1person pair`；第二款工具加 `ONEPERSON_AGENT_PROVIDER`）。
 
 #### Runtime 展示
 
@@ -313,24 +315,28 @@ Agent 是 1Person 的灵魂。几乎所有功能都围绕"如何让一个 agent 
 
 #### Runtime 的生命周期
 
-- **注册**：daemon 启动时 POST `/api/daemon/register` 得到 runtime ID
-- **在线**：15 秒一次心跳
-- **离线**：如果 server 45 秒没收到心跳，把 runtime 标记为离线（server 后台 sweeper 每 30 秒巡检）
+- **注册**：daemon 启动时 POST `/api/daemon/register`，**runtime ID 由用户自己指定**（`--runtime_id`，任意 UUID 即可），服务端 upsert 自建——服务端**没有**创建 runtime 的 API
+- **在线**：30 秒一次心跳
+- **离线**：如果 server 150 秒没收到心跳，把 runtime 标记为离线（server 后台 sweeper 每 30 秒巡检）
 - **孤儿任务回收**：超过 5 分钟还在 dispatched 或超过 2.5 小时还在 running 的任务，sweeper 会把它标记为失败
 - **长期离线 GC**：7 天没心跳且没活跃 agent 的 runtime 会被回收
 
 #### CLI 与 Daemon 的关系
 
+CLI 只有 **10 条扁平命令**，没有嵌套子命令；flag 一律用下划线。
+
 | 命令 | 说明 |
 |------|------|
-| `1person setup` | 一键配置：填 URL + 登录 + 启动 daemon |
-| `1person login` | 浏览器打开 OAuth 登录，保存 90 天 PAT 到 `~/.config/1person/config.json` |
-| `1person login --token <pat>` | 无头登录（SSH/CI） |
-| `1person daemon start` | 后台启动 daemon（写 PID 到 `~/.1person/daemon.pid`，日志到 `~/.1person/daemon.log`） |
-| `1person daemon stop` | 发 SIGTERM，优雅关闭（等待进行中的任务完成，超时 30s） |
-| `1person daemon status` | 打印 daemon 状态、探测到的 agent、watch 中的 workspace |
-| `1person daemon logs -f` | 实时跟随日志 |
-| `1person daemon start --profile <name>` | 启动独立配置的 daemon（用于多环境，比如同时连 staging 和生产） |
+| `1person config` | 打印解析后的配置文件路径与摘要（`--path` 覆盖路径） |
+| `1person login` | 邮箱验证码登录（`--server_url` `--email` `--code`），把会话 JWT 存进 `~/.config/1person/config.json`（0600）；**没有浏览器 OAuth 流程** |
+| `1person pair --workspace_id <id>` | 铸造工作区绑定的守护进程令牌（`1d_` 前缀，TTL 30 天）并存进配置；**必须先 `1person login`** |
+| `1person daemon --runtime_id <uuid>` | 前台跑守护进程主循环（注册 / 心跳 / WebSocket / 取任务），Ctrl-C 停止；其余 flag：`--workspace_id` `--token` `--path` `--heartbeat_ms` `--claim_ms` |
+| `1person workspaces` | 列出工作区（只读） |
+| `1person agents --workspace_id <id>` | 列出工作区里的 agent（只读） |
+| `1person agent --agent_id <id> --workspace_id <id>` | 配置 agent 工作的本地仓库（`--local_path` 须绝对路径，`--clear` 清除） |
+| `1person issues --workspace_id <id>` | 列出工作区里的 issue（只读） |
+| `1person update` | 自更新：下载并替换 `1p` 二进制（`--from` `--target`） |
+| `1person version` | 打印版本信息 |
 
 #### 安全边界
 
@@ -385,13 +391,7 @@ skill
 
 #### CLI 对应命令
 
-```bash
-1person skill list
-1person skill get <id>
-1person skill create --title ...
-1person skill import --url https://...
-1person skill files upsert <skill-id> --path ...
-```
+**目前没有 skill 相关的 CLI 命令**——skill 的增删改查在 Web / 桌面端完成。CLI 侧只有一条相关路径：daemon 扫描本机 skill 目录里的 `SKILL.md`，通过 `local_skills` / `local_skill_import` 任务上传。
 
 #### 产品里的位置
 
@@ -436,7 +436,7 @@ autopilot
 
 - **Schedule（cron）**：server 后台每 30 秒扫一次 `autopilot_trigger`，到点的触发出去
 - **Webhook**：给出一个带 `webhook_token` 的 URL，外部 POST 即可触发
-- **API / Manual**：UI 上点"立即运行"按钮，或用 CLI `1person autopilot trigger <id>`
+- **API / Manual**：UI 上点"立即运行"按钮，或调 API（**目前没有 autopilot 的 CLI 命令**）
 
 #### 并发策略
 
@@ -626,7 +626,7 @@ Cmd+K 是 keyboard-first 用户（Linear-style）的主要导航方式，比点�
 
 - **邮箱验证码（Magic Link 风格）**：输入邮箱 → 收 6 位验证码 → 输入验证码登录
 - **Google OAuth**：一键 Google 登录
-- **PAT（CLI）**：用户在 Settings → API Tokens 里生成的 token，CLI/脚本场景
+- **PAT**：用户在 Settings → API Tokens 里生成，给脚本 / 手动调 API 用；**CLI 的 `1person login` 存的是会话 JWT，不是 PAT**
 
 #### Onboarding 流程（正在重设计中）
 
@@ -691,46 +691,40 @@ Settings 是所有"配置即工作"动作的汇总：agent 的 prompt、workspac
 
 ### 3.14 CLI 命令行工具
 
-`1person` 不只是启动 daemon 的工具，也是完整的命令行操作层。很多用户喜欢在终端里推进工作而不是开 UI。
+`1person` 不只是启动 daemon 的工具，也提供一组查询命令。**命令面很薄**：10 条扁平命令，没有嵌套子命令，flag 一律用下划线。
 
 #### 工作区 / 议题
 
 ```bash
-1person workspace list | get | watch | unwatch
-1person issue list | get | create | update | assign | status
-1person issue comment list | add | delete
-1person issue runs <id>                 # 查看任务执行历史
-1person issue run-messages <task-id>    # 查看某次执行的消息
+1person workspaces                        # 列出工作区（只读）
+1person issues --workspace_id <id>        # 列出工作区里的 issue（只读）
 ```
 
-#### Agent / Skill / Autopilot / Project / Repo
+#### Agent
 
 ```bash
-1person agent list | get | create | update | archive
-1person skill list | get | create | update | delete | import | files upsert
-1person autopilot list | get | create | update | trigger
-1person autopilot trigger-add --cron "0 9 * * 1-5"
-1person project list | get | create | update
-1person repo list | add | update | delete
+1person agents --workspace_id <id>        # 列出工作区里的 agent（只读）
+1person agent --agent_id <id> --workspace_id <id> --local_path <绝对路径>   # 配置 agent 工作的本地仓库
+1person agent --agent_id <id> --workspace_id <id> --clear                   # 清除本地仓库设置
 ```
+
+> Skill / Autopilot / Project / Repo **目前没有 CLI 命令**，只能在 Web / 桌面端操作。
 
 #### Runtime
 
-```bash
-1person runtime list | usage | activity | update
-```
+Runtime **没有独立的 CLI 命令**——运行时记录由 `1person daemon` 注册时自建，`runtime_id` 由用户自己指定。
 
 #### 配置 / 更新
 
 ```bash
-1person config show | set server_url ...
-1person auth status | logout
-1person version | update
+1person config      # 打印解析后的配置文件路径与摘要
+1person version     # 打印版本信息
+1person update      # 自更新：下载并替换 1p 二进制
 ```
 
 #### 产品里的位置
 
-CLI 是 1Person 对开发者友好度的体现。对于 agent 自己来说，也同等重要——**agent 在执行任务时能调用 `1person` 命令读写 issue、评论、查文档**，这正是 CLI 在 "agent 作为一等公民"架构里的作用。
+CLI 是 1Person 对开发者友好度的体现。对于 agent 自己来说，也同等重要——**agent 在执行任务时能调用 `1person` 命令读工作区和 issue**，这正是 CLI 在 "agent 作为一等公民"架构里的作用。
 
 ---
 
@@ -766,7 +760,7 @@ CLI 是 1Person 对开发者友好度的体现。对于 agent 自己来说，也
                                  │
               ┌─────────────────────────────────────────────────┐
               │         Local Daemon (用户机器上运行)            │
-              │  • 每 3s 认领任务  • 每 15s 心跳                 │
+              │  • 每 15s 认领任务  • 每 30s 心跳                │
               │  • 探测并启动 agent CLI 子进程                   │
               │  • 为任务准备隔离工作目录                        │
               └───────────────┬─────────────────────────────────┘
@@ -842,7 +836,7 @@ Server 启动三个 goroutine：
 
 - `/` — 首页
 - `/login` — 登录
-- `/auth/callback` — OAuth 回调
+- `/auth/callback` — Google OAuth 回调（Web 端登录用，CLI 不走这条路径）
 - `/workspaces/new` — 创建工作区
 - `/invite/[id]` — 接受邀请
 - `/onboarding` — 首次引导
@@ -880,7 +874,7 @@ Server 启动三个 goroutine：
 
 - 地址栏 + 浏览器前进后退
 - 服务端渲染（SSR）
-- `/login` 的 OAuth 回调处理 localhost 端口（方便 CLI 登录）
+- `/login` 支持 `cli_callback` 参数：登录成功后把 token 回调到 localhost / 内网地址（面向 CLI 的授权流程，**不是 OAuth 回调**）
 
 ### 桌面特有
 
