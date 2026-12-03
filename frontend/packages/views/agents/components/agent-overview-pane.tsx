@@ -151,9 +151,11 @@ export function AgentOverviewPane({
   const larkConfigured = larkListing?.configured === true;
 
   // The MCP tab is only shown when the agent's runtime backend actually
-  // consumes mcp_config — see providerSupportsMcpConfig. We default to
-  // showing it when the runtime row hasn't loaded yet so a slow fetch
-  // can't transiently flicker the tab off and then on.
+  // consumes mcp_config — see providerSupportsMcpConfig. No provider
+  // does today: the daemon drops the config before it reaches the agent
+  // CLI, so it would be stored and then ignored. The default is hidden
+  // rather than shown, because showing it would promise a config nothing
+  // reads.
   //
   // The Integrations tab only appears once the deployment has Lark wired
   // (configured). Unlike MCP we default to HIDING while the listing loads:
@@ -170,7 +172,7 @@ export function AgentOverviewPane({
   // runtimes a daemon on the user's machine can execute. On a hosted runtime
   // the binding would be ignored, so the tab stays hidden there.
   const visibleTabs = useMemo(() => {
-    const showMcp = runtime ? providerSupportsMcpConfig(runtime.provider) : true;
+    const showMcp = runtime ? providerSupportsMcpConfig(runtime.provider) : false;
     const showRuntimeConfig = runtime ? runtime.provider === "openclaw" : false;
     const showLocalPath = runtime
       ? providerSupportsLocalDirectory(runtime.provider)

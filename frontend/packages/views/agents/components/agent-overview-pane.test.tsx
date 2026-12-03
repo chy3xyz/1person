@@ -134,26 +134,33 @@ describe("AgentOverviewPane MCP tab visibility", () => {
     ["Kiro", "kiro"],
     ["OpenCode", "opencode"],
     ["OpenClaw", "openclaw"],
-  ])("renders the MCP tab when the agent runs on the %s runtime", (_label, provider) => {
+  ])("hides the MCP tab for the %s runtime", (_label, provider) => {
+    // No runtime consumes `agent.mcp_config` yet: the daemon drops the
+    // config before it reaches the agent CLI, so a config saved here
+    // would be stored and then ignored. Offering the tab was an empty
+    // promise.
     renderPane([makeRuntime(provider)]);
-    expect(screen.getByRole("button", { name: /^MCP$/i })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^MCP$/i }),
+    ).not.toBeInTheDocument();
   });
 
-  it("hides the MCP tab for providers whose backend does not read mcp_config", () => {
-    // Saving an MCP config on e.g. Gemini would be a silent no-op at run
-    // time — that's the bug this hiding logic is meant to prevent.
+  it("hides the MCP tab for providers that never supported it", () => {
     renderPane([makeRuntime("gemini")]);
     expect(
       screen.queryByRole("button", { name: /^MCP$/i }),
     ).not.toBeInTheDocument();
   });
 
-  it("keeps the MCP tab visible when the runtime row hasn't loaded yet", () => {
-    // Empty runtimes[] mimics the brief window between the page mounting and
-    // the runtimes query resolving. Hiding the tab would flicker it off and
-    // then back on, which reads as a bug.
+  it("hides the MCP tab when the runtime row hasn't loaded yet", () => {
+    // Empty runtimes[] mimics the brief window between the page mounting
+    // and the runtimes query resolving. The default is hidden: the tab
+    // promises a config that no runtime reads, so showing it — even
+    // briefly — is the wrong promise.
     renderPane([]);
-    expect(screen.getByRole("button", { name: /^MCP$/i })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^MCP$/i }),
+    ).not.toBeInTheDocument();
   });
 });
 

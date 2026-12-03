@@ -170,12 +170,15 @@ export interface Agent {
   custom_env_key_count?: number;
   /**
    * MCP server configuration forwarded to runtimes that consume
-   * `agent.mcp_config` (see providerSupportsMcpConfig). Each backend
-   * materialises it in the runtime-native place: Claude flags, Codex
+   * `agent.mcp_config` (see providerSupportsMcpConfig). The server
+   * stores it and ships it in the task payload; a backend that
+   * materialises it in the runtime-native place (Claude flags, Codex
    * config.toml, ACP session params, OpenCode env config, OpenClaw
-   * wrapper config, etc. `null` (or the field omitted on legacy backends)
-   * means no managed config; the daemon falls back to the CLI's own
-   * default. MUL-2764.
+   * wrapper config, etc.) is what makes it take effect. No provider
+   * does that today, so the UI hides the tab — the field is still
+   * carried so a config saved earlier survives. `null` (or the field
+   * omitted on legacy backends) means no managed config; the daemon
+   * falls back to the CLI's own default. MUL-2764.
    *
    * When the caller can't see secrets (an agent actor, or a non-owner
    * non-admin), the server replaces the value with `null` and sets
