@@ -40,6 +40,14 @@
         // global package cache with the same trees, so `zig build` resolves
         // everything offline.
         //
+        // zfinal v0.28.14 ~ v0.28.16 carry no framework API change against
+        // v0.28.13: v0.28.14 is a docs/example sweep, v0.28.15 switches
+        // zfinal's own test runners to `addRunArtifact` (Zig 0.17.1), and
+        // v0.28.16 makes the release publish survive macOS runner starvation
+        // (the macOS job is now `continue-on-error`, and `publish` ships the
+        // linux binary plus the source tarball either way). zent stays at
+        // v0.97.6 — the same commit and the same hash as v0.28.13 pinned.
+        //
         // zfinal v0.28.13 moves its peer data layer zent from v0.97.4 to
         // v0.97.6. The zent bump needs no zfinal source change and zserver
         // keeps zent switched off (`.@"enable-zent" = false` in build.zig),
@@ -105,17 +113,36 @@
         // body did not fit, so every response over roughly 16 KB reached
         // the client undecodable.
         .zfinal = .{
-            .url = "https://github.com/chy3xyz/zfinal/releases/download/v0.28.13/zfinal-v0.28.13.tar.gz",
-            .hash = "zfinal-0.28.13-6AOMdaTfcQBmInrWzsmgu_s3POSXdspAk0jF6DA1WuX-",
+            .url = "https://github.com/chy3xyz/zfinal/releases/download/v0.28.16/zfinal-v0.28.16.tar.gz",
+            .hash = "zfinal-0.28.16-6AOMddf3cQB0IFMZa7PvIgswMXC2W_ifMnR4QRvVCNvx",
         },
-        // zcli v0.3.1 is the first tagged release since v0.2.0. It adds the
-        // built-in `--help` handling — the parse now fails with
-        // `error.HelpRequested` instead of `UnknownFlag`, so the CLI has to
-        // render the help itself — and the release source tarball the URL
-        // above points at. `parse` / `free` keep their v0.2.0 signatures.
+        // zcli v0.3.4 is the fourth tagged release since v0.2.0. The API
+        // changes that matter to us:
+        //
+        //   * `Result.active` is now `SubcommandEnum(Cmd)`, which lists only
+        //     the nested command fields. Our `switch (parsed.active)` only
+        //     ever named subcommands, so it is unaffected.
+        //   * `cmd_name` prefers a `zcli_name` declaration and otherwise
+        //     strips the module prefix, which is what the help title uses —
+        //     so the title is "1p" / "zserver" instead of "main.Root".
+        //   * `style.detect_color()` honours `NO_COLOR`.
+        //   * `error.MissingFlag` covers a required non-optional flag; every
+        //     option we declare is optional, so it cannot fire.
+        //   * `field_kind` still turns a string field into a positional
+        //     unless the option says `.kind = .flag` — every string option
+        //     here says so (see `src/cli/option_kinds.zig`).
+        //
+        // v0.3.4 also adds `print_requested_help`, which would render the
+        // help of the subcommand that asked for it (`1p daemon --help` →
+        // the daemon help). It cannot be used yet: zcli's
+        // `print_default_val` hands an optional field's unwrapped value to a
+        // `*const anyopaque` parameter, and Zig 0.17.1 does not allow that
+        // implicit cast for a pointer-like child, so rendering the help of a
+        // command that has an optional string option fails to compile. Until
+        // that is fixed upstream, `--help` renders the root help.
         .zcli = .{
-            .url = "https://github.com/chy3xyz/zcli/releases/download/v0.3.1/zcli-v0.3.1.tar.gz",
-            .hash = "zcli-0.3.1-CR5cGZHkAABEWaPOIWgIjWP9I01RqXxhqqpabWzAaA6v",
+            .url = "https://github.com/chy3xyz/zcli/releases/download/v0.3.4/zcli-v0.3.4.tar.gz",
+            .hash = "zcli-0.3.4-CR5cGe4vAQDumo800xRvpaAOhN36VzUS7h4JkWXiBLaC",
         },
     },
 

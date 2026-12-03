@@ -61,7 +61,7 @@
 #
 #   * The archive has to be flattened before it is handed to `zig fetch`.
 #     Both archive forms wrap every file in a single directory
-#     (`zfinal-0.28.13/`, `OWNER-REPO-COMMIT/`), and `zig fetch` keeps that
+#     (`zfinal-0.28.16/`, `OWNER-REPO-COMMIT/`), and `zig fetch` keeps that
 #     wrapper: it writes the cache tarball as `<hash>/<wrapper>/<files>`.
 #     When `zig build` unpacks that later, the tar reader finds a single
 #     top-level directory (`<hash>`), looks for `build.zig.zon` directly
@@ -118,8 +118,8 @@ echo "==> global package cache: ${GLOBAL_CACHE_DIR}/p"
 # The dependency blocks look like:
 #
 #     .zfinal = .{
-#         .url = "https://github.com/chy3xyz/zfinal/releases/download/v0.28.13/zfinal-v0.28.13.tar.gz",
-#         .hash = "zfinal-0.28.13-6AOMdaTfcQBmInrWzsmgu_s3POSXdspAk0jF6DA1WuX-",
+#         .url = "https://github.com/chy3xyz/zfinal/releases/download/v0.28.16/zfinal-v0.28.16.tar.gz",
+#         .hash = "zfinal-0.28.16-6AOMddf3cQB0IFMZa7PvIgswMXC2W_ifMnR4QRvVCNvx",
 #     },
 #
 # The `.dependencies = .{` header itself matches the block pattern; it is
@@ -333,7 +333,7 @@ prefetch_one() {
 
     # Unpack the archive and locate the package root inside it. Both the
     # release asset and the GitHub archive wrap the tree in a single
-    # directory (`zfinal-0.28.13/`, `OWNER-REPO-COMMIT/`).
+    # directory (`zfinal-0.28.16/`, `OWNER-REPO-COMMIT/`).
     extract_dir="${WORK_DIR}/ex-${want_hash}-${attempt}"
     rm -rf "${extract_dir}"
     mkdir -p "${extract_dir}"

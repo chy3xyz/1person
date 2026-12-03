@@ -54,9 +54,9 @@ expect_urls() {
 # The tag archive comes first: codeload stays reachable when github.com does
 # not, and both serve the same tree.
 actual="$(tarball_urls_for \
-  'https://github.com/chy3xyz/zfinal/releases/download/v0.28.13/zfinal-v0.28.13.tar.gz')"
-expected="https://codeload.github.com/chy3xyz/zfinal/tar.gz/v0.28.13
-https://github.com/chy3xyz/zfinal/releases/download/v0.28.13/zfinal-v0.28.13.tar.gz"
+  'https://github.com/chy3xyz/zfinal/releases/download/v0.28.16/zfinal-v0.28.16.tar.gz')"
+expected="https://codeload.github.com/chy3xyz/zfinal/tar.gz/v0.28.16
+https://github.com/chy3xyz/zfinal/releases/download/v0.28.16/zfinal-v0.28.16.tar.gz"
 expect_urls "release asset resolves to the tag archive and the asset" \
   "$expected" "$actual"
 

@@ -90,7 +90,7 @@ both modes are exercised in CI (`.github/workflows/zserver-ci.yml`).
 
 ## CLI
 
-Uses `zcli` (Zig package manager release-asset dep in `build.zig.zon`, v0.3.1):
+Uses `zcli` (Zig package manager release-asset dep in `build.zig.zon`, v0.3.4):
 
 ```bash
 zserver server [--port PORT] [--db-url URL]
@@ -105,12 +105,12 @@ Both framework deps are Zig package manager dependencies in `build.zig.zon`
 
 ```zig
 .zfinal = .{
-    .url = "https://github.com/chy3xyz/zfinal/releases/download/v0.28.13/zfinal-v0.28.13.tar.gz",
-    .hash = "zfinal-0.28.13-6AOMdaTfcQBmInrWzsmgu_s3POSXdspAk0jF6DA1WuX-",
+    .url = "https://github.com/chy3xyz/zfinal/releases/download/v0.28.16/zfinal-v0.28.16.tar.gz",
+    .hash = "zfinal-0.28.16-6AOMddf3cQB0IFMZa7PvIgswMXC2W_ifMnR4QRvVCNvx",
 },
 .zcli = .{
-    .url = "https://github.com/chy3xyz/zcli/releases/download/v0.3.1/zcli-v0.3.1.tar.gz",
-    .hash = "zcli-0.3.1-CR5cGZHkAABEWaPOIWgIjWP9I01RqXxhqqpabWzAaA6v",
+    .url = "https://github.com/chy3xyz/zcli/releases/download/v0.3.4/zcli-v0.3.4.tar.gz",
+    .hash = "zcli-0.3.4-CR5cGe4vAQDumo800xRvpaAOhN36VzUS7h4JkWXiBLaC",
 },
 ```
 
