@@ -34,6 +34,7 @@ const commit = build_options.commit;
 // themselves are the field names, unchanged.
 
 const Root = struct {
+    pub const zcli_name = "1p";
     pub const zcli_help = "1Person command-line client";
 
     config: ConfigCmd,
@@ -172,6 +173,17 @@ pub fn main(init: std.process.Init) !void {
     const parsed = zcli.parse(Root, args.items, allocator) catch |err| switch (err) {
         // zcli reports `--help` / `-h` by failing the parse; print the help
         // and exit successfully instead of surfacing an error name.
+        //
+        // This renders the *root* help. zcli v0.3.4 added
+        // `print_requested_help`, which would print the help of the
+        // subcommand that asked (`1p daemon --help` → the daemon help), but
+        // it cannot be used yet: zcli's `print_default_val` passes an
+        // optional field's unwrapped value as `*const anyopaque`, and Zig
+        // 0.17.1 rejects that cast for a pointer-like child
+        // (`*const []const u8` → `*const anyopaque` is not an implicit
+        // coercion), so rendering the help of any command that has an
+        // optional string option fails to compile. Until that is fixed
+        // upstream, every `1p <command> --help` prints this list.
         error.HelpRequested => {
             out.printHelp(Root, allocator);
             std.process.exit(0);

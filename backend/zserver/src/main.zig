@@ -50,6 +50,7 @@ const VersionCmd = struct {
 const Root = struct {
     //! 1Person server CLI — Zig rewrite.
 
+    pub const zcli_name = "zserver";
     pub const zcli_help = "1Person server CLI";
 
     server: ServerCmd,
@@ -97,6 +98,11 @@ pub fn main(init: std.process.Init) !void {
     const parsed = zcli.parse(Root, args.items, allocator) catch |err| switch (err) {
         // zcli reports `--help` / `-h` by failing the parse; print the help
         // and exit successfully instead of surfacing an error name.
+        //
+        // This renders the *root* help; zcli v0.3.4's
+        // `print_requested_help` (which would render the help of the
+        // subcommand that asked) cannot be used yet — see the same note in
+        // `src/cli/main.zig`.
         error.HelpRequested => {
             out.printHelp(Root, allocator);
             std.process.exit(0);
