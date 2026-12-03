@@ -9,32 +9,32 @@ import { Callout } from "fumadocs-ui/components/callout";
 
 ## 守护进程连不上服务器
 
-**症状**：[`1person daemon`](/cli) 的 `status` 命令显示 `offline` 或 `connection refused`；服务器日志里没有 `/api/daemon/register` 或 `/api/daemon/heartbeat` 的请求。守护进程机制详见 [守护进程与运行时](/daemon-runtimes)。
+**症状**：守护进程打印 `connection refused`，或者服务器日志里没有 `/api/daemon/register` 或 `/api/daemon/heartbeat` 的请求。守护进程机制详见 [守护进程与运行时](/daemon-runtimes)。
 
 **可能原因**：
 
-1. **`ONEPERSON_SERVER_URL` 指错地址** —— 默认是 `ws://localhost:8080/ws`，self-host 要改成你自己的 server 地址
+1. **CLI 指错了服务器** —— 地址存在 `~/.config/1person/config.json` 的 `server_url` 里；默认是 `http://localhost:8080`，所以 self-host 必须改掉
 2. **网络 / 防火墙阻挡** —— daemon 和 server 不在同一网络，或出站被 block
-3. **Token 过期或无效** —— 你从来没跑过 `1person login`，或 PAT 被撤销
+3. **Token 过期或无效** —— 你从来没跑过 `1p login`，或会话令牌被撤销
 4. **服务器拒绝注册** —— 你登录的账号不在目标工作区（register 返 403）
 5. **DNS 解析失败** —— hostname 在 daemon 机器上解不出来
 
 **怎么查**：
 
 ```bash
-1person daemon logs --lines 100    # 看 daemon 侧错误
-echo $ONEPERSON_SERVER_URL          # 确认地址配对
+cat ~/.config/1person/config.json     # 看 server_url 和存下来的令牌
 curl -i http://<server-host>:8080/health   # 直接戳 server
 curl -i http://<server-host>:8080/readyz  # 连同 DB + migration readiness 一起检查
-cat ~/.config/1person/config.json        # 看 api_token 是否存在
-1person workspace list            # 确认你是目标工作区成员
+1p workspaces                         # 确认你是目标工作区成员
 ```
 
-**怎么修**：按上面原因对症处理。最常见的两个是**改 `ONEPERSON_SERVER_URL` 重启 daemon**（`1person daemon restart`）和**重新登录**（`1person logout && 1person login`）。
+守护进程自己的输出就在你启动它的那个终端里——它实际打印了什么错误，去那里看。
+
+**怎么修**：按上面原因对症处理。最常见的两个是**把 CLI 指到正确的服务器**（重新 `1p login --server_url <url>`）和**令牌被撤销后重新登录**。
 
 ## 任务一直卡在 queued
 
-**症状**：把 issue 分给 agent 后，issue 状态立刻变 `in_progress`，但过了很久页面没有 agent 执行的迹象；`1person daemon status` 显示 daemon `online`。
+**症状**：把 issue 分给 agent 后，issue 状态立刻变 `in_progress`，但过了很久页面没有 agent 执行的迹象；Web 端的 **Runtimes** 页面上，守护进程的运行时显示 `online`。
 
 **可能原因**（按触发概率排）：
 
@@ -42,24 +42,24 @@ cat ~/.config/1person/config.json        # 看 api_token 是否存在
 2. **同一 issue 上有另一个同 agent 的任务还没结束** —— 同 agent × 同 issue 强制串行（防止重复执行）
 3. **智能体已经被 archive** —— 被归档后新任务仍能入队，但无法被 claim，会卡到 5 分钟超时（code-issue G-01）
 4. **Daemon 没在当前工作区注册该 runtime** —— 重启 daemon 或在 UI 重新选一次 runtime
-5. **守护进程失联** —— 最近 45 秒没心跳。`daemon status` 看起来 `online` 也可能是刚失联
+5. **守护进程失联** —— 最近 45 秒没心跳。运行时还显示 `online` 也可能是刚失联
 
 **怎么查**：
 
 ```bash
-1person daemon status --output json       # runtime 列表 + last_seen_at
-1person agent list                         # 查 agent 的 archived 状态
-1person issue show <issue-id>             # 看 task 历史
+# Web 端的 Runtimes 页面列出运行时和它的 last_seen_at
+1p agents --workspace_id <workspace-uuid>   # 列出工作区里的智能体
+1p issues --workspace_id <workspace-uuid>   # 列出工作区里的 issue
 ```
 
 服务器侧（self-host）可以 grep `"no_tasks"` / `"no_capacity"` 看 claim 的结果。
 
 **怎么修**：
 
-- 并发打满 → 等现有任务跑完，或 `1person agent update <id> --max-concurrent-tasks 10` 提升上限
+- 并发打满 → 等现有任务跑完，或在智能体的设置里提升上限（最大并发任务数）
 - 同 issue 串行 → 等前一个任务结束，或改分给不同 agent
-- Agent 被 archive → `1person agent restore <id>`
-- Runtime 未注册 → `1person daemon restart`，daemon 会重新注册
+- Agent 被 archive → 去 Web 端的 **Agents** 页面把它恢复
+- Runtime 未注册 → Ctrl-C 停掉守护进程再跑一次 `1p daemon`；它启动时会重新注册
 
 ## WebSocket 连不上
 
@@ -80,7 +80,7 @@ cat ~/.config/1person/config.json        # 看 api_token 是否存在
 
 **怎么修**：
 
-- Origin 错 → 在 server 的 `.env` 设 `FRONTEND_ORIGIN=https://multica.yourdomain.com`（或逗号分隔的 `CORS_ALLOWED_ORIGINS`），重启 server
+- Origin 错 → 在 server 的 `.env` 设 `FRONTEND_ORIGIN=https://1person.yourdomain.com`（或逗号分隔的 `CORS_ALLOWED_ORIGINS`），重启 server
 - 协议不匹配 → 确保 `FRONTEND_ORIGIN` 的协议和前端一致
 - 反向代理 → 在 Nginx 加 `proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`
 - Cookie 过期 → 刷新页面重新登录
@@ -213,7 +213,7 @@ SELECT jobname, schedule, database, active FROM cron.job;
 - 确认至少一个后端副本里调度器真的在跑 —— 每 30 秒应该往 `sys_cron_executions` 的 `rollup_task_usage_hourly` 加一条 SUCCESS 行。
 - 手动跑一次 SQL 验证函数本身没问题：`SELECT rollup_task_usage_hourly();` —— 刷新看板；如果数字出来了，SQL 这层 OK，问题在调度器认领路径上。
 - 如果 migration `113_sys_cron_executions` 还没应用，重启后端让 migration 跑一遍，或手动 `migrate up`。
-- 历史里有遗留的 `pg_cron` 入口也没事 —— SQL 函数里还持有 advisory lock 4246，应用调度器和 `pg_cron` 不会双写；要清掉冗余项见 [Self-host 快速上手 → 用量汇总](/self-host-quickstart#7-usage-rollup-no-operator-action-required) 里的 `cron.unschedule`。
+- 历史里有遗留的 `pg_cron` 入口也没事 —— SQL 函数里还持有 advisory lock 4246，应用调度器和 `pg_cron` 不会双写；要清掉冗余项见 [Self-host 快速上手 → 用量汇总](/self-host-quickstart#7-用量汇总无需运维操作) 里的 `cron.unschedule`。
 
 ## migration `103` 报 `refusing to drop legacy daily rollups`
 
@@ -241,25 +241,26 @@ ERROR: refusing to drop legacy daily rollups:
      ./backfill_task_usage_hourly --sleep-between-slices=2s
 
    # Kubernetes
-   kubectl -n 1person exec deploy/multica-backend -- \
+   kubectl -n 1person exec deploy/1person-backend -- \
      ./backfill_task_usage_hourly --sleep-between-slices=2s
    ```
 
 2. 重新跑升级 —— 重启 backend 容器即可，启动时会自动跑 migration。Guard 看到新的 watermark，`103` 就会通过。
-3. 之后由进程内调度器持续推 watermark —— 见 [Self-host 快速上手 → 用量汇总](/self-host-quickstart#7-usage-rollup-no-operator-action-required)。
+3. 之后由进程内调度器持续推 watermark —— 见 [Self-host 快速上手 → 用量汇总](/self-host-quickstart#7-用量汇总无需运维操作)。
 
 `--sleep-between-slices=2s` 在有多年历史的生产库上是个比较克制的默认值。如果你只想保留最近 N 个月、可以接受永久丢掉更老的桶，用 `--months-back N --force-partial`。
 
 ## 端口冲突
 
-**症状**：`1person server` 或 `1person daemon start` 启动失败，报 `address already in use`。
+**症状**：`make server` 或 `1p daemon` 启动失败，报 `address already in use`。
 
 **可能原因**：
 
 1. **Server 端口被占用**（默认 `8080`）
-2. **Daemon health 端口被占用**（默认 `19514`，每个 profile 偏移一个 hash 值）
-3. **Web dev server 端口冲突**（`3000` / `5173`）
-4. **端口权限不足**（绑 `< 1024` 的 privileged port 需要 sudo）
+2. **Web dev server 端口冲突**（`3000` / `5173`）
+3. **端口权限不足**（绑 `< 1024` 的 privileged port 需要 sudo）
+
+独立的守护进程不绑任何本地端口——它只往外拨号连服务器。
 
 **怎么查**：
 
@@ -277,10 +278,9 @@ netstat -ano | findstr :8080    # Windows
 
 | 组件 | 位置 | 命令 |
 |---|---|---|
-| **守护进程** | `~/.1person/daemon.log`（后台模式）或前台 stdout | `1person daemon logs -f --lines 100` |
+| **守护进程** | 跑 `1p daemon` 的那个终端的 stdout | 直接看 |
 | **服务器（Docker）** | container stdout | `docker logs -f <container>` |
-| **服务器（systemd）** | journal | `journalctl -u multica-server -f` |
 | **前端（dev）** | `pnpm dev` 所在终端 | 直接看 |
 | **前端（browser）** | DevTools → Console | 按 `F12` |
 
-需要更详细的 daemon 日志，把它从后台挪到前台跑：`1person daemon stop && 1person daemon start --foreground`。
+独立的守护进程没有日志文件，也没有后台模式——它只写你启动它的那个终端。

@@ -39,14 +39,7 @@ Autopilot 有两种执行模式，**建议从"先建 issue 模式"开始**：
 
 ## 手动触发一次
 
-调试 Autopilot 时不想等 cron，可以手动触发一次：
-
-- UI：在 Autopilot 详情页点"手动运行"
-- CLI：
-
-```bash
-1person autopilot trigger <autopilot-id>
-```
+调试 Autopilot 时不想等 cron，可以手动触发一次：在 Autopilot 详情页点"手动运行"。
 
 手动触发走和 `schedule` 触发完全相同的执行流程，只是运行记录里 `source` 字段标为 `manual`。
 
@@ -213,8 +206,7 @@ curl -X POST "$ONEPERSON_WEBHOOK_URL" \
 生成的 URL **就是凭证**，谁拿到都能触发这个 Autopilot。请按 token 对待：
 
 - **不要贴到公开 issue 评论、截图、聊天记录里。**
-- **泄漏后立即重新生成**——在触发器上点"重新生成 URL"，或运行
-  `1person autopilot trigger-rotate-url <autopilot-id> <trigger-id>`。
+- **泄漏后立即重新生成**——在触发器上点"重新生成 URL"。
   旧 URL 立即失效。
 - 对需要强来源认证的源，等 per-trigger HMAC 签名校验上线；v1 URL 仅
   bearer。
@@ -243,7 +235,7 @@ curl -X POST "$ONEPERSON_WEBHOOK_URL" \
 
 ### 自托管：配置公开 URL
 
-服务端设置 `ONEPERSON_PUBLIC_URL`（例如 `https://multica.example.com`）后，
+服务端设置 `ONEPERSON_PUBLIC_URL`（例如 `https://1person.example.com`）后，
 触发器响应里会带绝对的 `webhook_url`，UI 直接显示可复制的 URL。没设
 时 UI 会用客户端的 API origin 拼出 URL——desktop 和同源 web 没问题，
 但自定义反向代理就不行了。1Person **故意不**从 `Host` /

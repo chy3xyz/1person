@@ -79,20 +79,7 @@ description: 给项目挂上有类型的指针（GitHub 仓库、本地目录，
 
 在桌面端，当本机的守护进程离线、或者这个项目已经在本机绑定了一个 `local_directory` 时，按钮 **会保留显示但置灰**，并在下方给出一行说明 —— 让你看得到为什么暂时不能用。（网页端则是直接隐藏整个按钮，因为网页端本来就没有文件夹选择器。）要把另一台机器上的目录绑过来，需要在那台机器装上桌面端、并在那边添加资源。
 
-也可以用 CLI（即便环境是纯网页端也行，只要你自己提供守护进程 ID）：
-
-```bash
-1person project resource add <project-id> \
-  --type local_directory \
-  --local-path /Users/me/code/big-game \
-  --daemon-id <daemon-uuid> \
-  --ref-label "主开发目录"        # 可选
-
-1person project resource update <project-id> <resource-id> \
-  --local-path /Users/me/code/big-game-new
-```
-
-`--daemon-id` 可以通过 `1person daemon list` 拿到。CLI 也接受 `--ref '<json>'` 这种通用形式，直接传 payload。
+资源从 **Desktop** 端挂——本地目录选择器在那边，因为 `local_directory` 资源必须钉在跑守护进程那个应用的 `daemon_id` 上，只有它知道这个 ID。CLI 没有项目命令；API 上的形状是 `resource_type` 加一个 `resource_ref` 对象（`github_repo` 是 `{ url }`，`local_directory` 是 `{ local_path, daemon_id }`）。
 
 ### 路径规则
 
@@ -155,29 +142,7 @@ description: 给项目挂上有类型的指针（GitHub 仓库、本地目录，
 
 在 **网页端** 或 **桌面端**，打开 *新建项目* 时，Status / Priority / Lead 旁边多了一个 **Repos** 标签。选已绑到工作区的仓库（或者粘贴一个临时 URL），项目创建的瞬间它们就以 `github_repo` 资源的形式挂上去。
 
-通过 **CLI**：
-
-```bash
-# 创建 + 挂资源一步到位。资源是在同一个事务里挂上的 ——
-# 任何一个资源不合法都会让整个 create 回滚，绝不会出现
-# "项目建好了但资源只挂了一半"的状态。
-1person project create \
-  --title "Agent UX 2026" \
-  --repo https://github.com/chy3xyz/1person
-
-# 后续管理资源
-1person project resource list <project-id>
-1person project resource add  <project-id> --type github_repo --url <url>
-1person project resource remove <project-id> <resource-id>
-
-# 任何服务器认识的 resource_type 都可以用这个通用入口 ——
-# 加新类型时不需要改 CLI：
-1person project resource add <project-id> \
-  --type notion_page \
-  --ref '{"page_id":"…","title":"…"}'
-```
-
-`--repo` 可以重复指定；每个值会被当作一条单独的 `github_repo` 资源挂上去。
+走 API 的话，同样的事是 `POST /api/projects`，请求体里带一个 `resources` 数组；资源是在项目创建的同一个事务里挂上的——任何一个资源不合法都会让整个创建回滚，绝不会出现"项目建好了但资源只挂了一半"的状态。每一条形如 `{ "resource_type": "github_repo", "resource_ref": { "url": "…" } }`，数组里可以重复同一个类型来挂多个仓库。后续管理资源用 `GET`/`POST /api/projects/{id}/resources` 和 `PUT`/`DELETE /api/projects/{id}/resources/{resourceId}`。
 
 ## 运行时智能体看到什么
 
@@ -219,8 +184,8 @@ Project resources (also written to `.1person/project/resources.json`):
 
 - **GitHub repo**: https://github.com/chy3xyz/1person (default branch: `main`)
 
-Resources are pointers — open them only when relevant to the task. For
-`github_repo` resources, use `1person repo checkout <url>` to fetch the code.
+Resources are pointers — open them only when relevant to the task. The daemon fetches
+and syncs `github_repo` resources itself before the agent starts.
 ```
 
 这段文字故意做得很精简：完整 payload 已经写到磁盘上了，prompt 只是给智能体一个定位 —— 让它知道项目存在、知道挂了什么。
@@ -231,14 +196,13 @@ Resources are pointers — open them only when relevant to the task. For
 
 ## 加一种新资源类型
 
-抽象的全部目的就是让加新类型变便宜。完整流程：
+服务端把一条资源存成「类型 + payload」，不会按类型校验 payload，所以加一种新类型不需要 schema 迁移，也不需要新的 endpoint。需要改的是：
 
-1. **服务端校验器**（`server/internal/handler/project_resource.go`）—— 在 `validateAndNormalizeResourceRef` 里加一个 case，解析并标准化新的 payload。
-2. **守护进程元 skill 格式化器**（`server/internal/daemon/execenv/runtime_config.go`）—— 在 `formatProjectResource` 里加一个 case，让智能体 prompt 把新类型渲染成一条可读的列表项。
-3. **TypeScript 类型**（`packages/core/types/project.ts`）—— 给 `ProjectResourceType` 加值，并加上对应的 payload 接口。
-4. **UI 渲染**（`packages/views/projects/components/project-resources-section.tsx`）—— 在 `ResourceRow` 里加一个 case 渲染新类型。
+1. **服务端**（`backend/zserver/src/modules/project/service.zig`）—— 接收并标准化新的 payload。
+2. **前端类型**（`frontend/packages/core/types/project.ts`）—— 给 `ProjectResourceType` 加值，并加上对应的 payload 接口。
+3. **UI 渲染**（`frontend/packages/views/projects/components/project-resources-section.tsx`）—— 在 `ResourceRow` 里加一个 case 渲染新类型。
 
-**不需要 schema 迁移、不需要新的 sqlc query、不需要新的 endpoint、也不需要改 CLI** —— CLI 的通用 `--ref '<json>'` 选项接受校验器认识的任何 payload，第 0 天就能用。（之后如果想加按类型的 CLI 快捷参数，可以加，但不是必须。）
+守护进程那一半 —— 把资源渲染进智能体 prompt、写出 `.1person/project/resources.json` —— 在 Zig 后端里还没实现。
 
 同一张 `project_resource` 表、同一套 CRUD 调用，处理所有类型。
 
@@ -251,12 +215,12 @@ Resources are pointers — open them only when relevant to the task. For
 
 这样可以把智能体的工作集压紧：项目把仓库说清楚了，那就是权威答案。而 `.1person/project/resources.json` 里始终带着完整列表，需要查看全部资源的 skill 仍然能拿到。
 
-守护进程在 checkout 这一侧也是配套的：当任务带着项目级别的 `github_repo` URL 进来时，这些 URL 会被合并进每工作区的白名单，并在智能体启动前同步进本地仓库缓存。所以即便某个项目仓库 URL 没被绑到工作区，`1person repo checkout` 也能正常处理它，不会以"未配置"为由拒绝。白名单的划分只是内部实现：工作区绑定的 URL 和任务级别的 URL 分开记录，工作区仓库列表的刷新不会顺手吊销某条项目 URL。
+守护进程在 checkout 这一侧也是配套的：当任务带着项目级别的 `github_repo` URL 进来时，这些 URL 会被合并进每工作区的白名单，并在智能体启动前同步进本地仓库缓存。所以即便某个项目仓库 URL 没被绑到工作区，守护进程自己也会拉它，不会以"未配置"为由拒绝。白名单的划分只是内部实现：工作区绑定的 URL 和任务级别的 URL 分开记录，工作区仓库列表的刷新不会顺手吊销某条项目 URL。
 
 ## 当前**不**做的事
 
 - **跨项目共享**。每条资源现在只能挂在一个项目上。
 - **按 skill 划定资源可见性**。所有资源对智能体本次运行里的每个 skill 都可见；按类型过滤是后续工作。
-- **缓存 / 同步**。`github_repo` 目前只是元数据 —— checkout 仍然按需走 `1person repo checkout`。Notion / Google Docs 之类的文档文本缓存会随对应类型一起到位。
+- **缓存 / 同步**。`github_repo` 目前只是元数据 —— 守护进程仍然按需同步它。Notion / Google Docs 之类的文档文本缓存会随对应类型一起到位。
 
 这些是有意的留白 —— 第一版的目标是用最小的活动部件去验证这个抽象。

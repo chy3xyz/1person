@@ -17,7 +17,7 @@ Local development uses one shared PostgreSQL container and one database per chec
 
 - Node.js `v20+`
 - `pnpm` `v10.28+`
-- Go `v1.26+`
+- Zig `0.17.1`
 - Docker
 
 ## First-Time Setup
@@ -70,8 +70,8 @@ make check-main
 ### Feature Worktree
 
 ```bash
-git worktree add ../multica-feature -b feat/my-change main
-cd ../multica-feature
+git worktree add ../1person-feature -b feat/my-change main
+cd ../1person-feature
 make worktree-env
 make setup-worktree
 make start-worktree

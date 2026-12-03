@@ -15,7 +15,7 @@ import { Callout } from "fumadocs-ui/components/callout";
 | **个人访问令牌（PAT）** | 以 `1p_` 开头 | CLI / 脚本 / 直接调 API | 默认不过期；用 API 创建时可选传 `expires_in_days` |
 | **守护进程令牌（Daemon Token）** | 以 `1d_` 开头 | Daemon 内部和 server 通信 | 由 daemon 自己管理 |
 
-日常使用你只会直接接触前两种。**[守护进程](/daemon-runtimes)令牌**是 `1person daemon login` 自动生成和刷新的，你不用关心。
+日常使用你只会直接接触前两种。**[守护进程](/daemon-runtimes)令牌**由 `1p pair` 签发并存进配置文件——守护进程自己从那里取，你不用操心。
 
 ## 三种令牌能访问哪些 API
 
@@ -50,7 +50,7 @@ import { Callout } from "fumadocs-ui/components/callout";
 **创建**有两种方式：
 
 - **Web UI**：Settings → Personal Access Tokens → New token
-- **CLI**：`1person login` 在本地没有 PAT 时会自动创建一个
+- **CLI**：`1p login` 存的是会话 **JWT**（和浏览器 cookie 同一个令牌），不是 PAT。需要一个能单独吊销的 PAT，就去 Web 端建
 
 <Callout type="warning">
 **PAT 创建时完整内容只显示一次。** 刷新页面或关闭对话框之后就看不到了。
@@ -64,10 +64,10 @@ import { Callout } from "fumadocs-ui/components/callout";
 
 ## 退出登录只是删本地令牌
 
-执行 `1person auth logout` 或在 Web UI 点退出时：
+在 Web UI 点退出，或者删掉 `~/.config/1person/config.json` 把 CLI 存下的令牌一起清掉时：
 
-- **本地令牌被清除** —— CLI 从 `~/.config/1person/config.json` 里删掉 PAT；Web 删 cookie
-- **服务端的 PAT 仍然有效** —— 如果登出前有人已经拿到过你的 PAT（比如复制到了另一台机器），他们**还能继续用**
+- **本地令牌被清除** —— CLI 的配置文件没了；Web 删 cookie
+- **服务端的令牌仍然有效** —— 如果登出前有人已经拿到过它（比如复制到了另一台机器），他们**还能继续用**
 
 <Callout type="warning">
 **如果怀疑 PAT 泄露，不要只 logout。** 去 Settings → Personal Access Tokens 把那个 PAT **撤销**。撤销才会让泄露出去的令牌立刻失效。

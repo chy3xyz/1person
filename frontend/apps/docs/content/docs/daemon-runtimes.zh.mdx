@@ -12,11 +12,13 @@ import { Mermaid } from "@/components/mermaid";
 
 ## 启动守护进程
 
-守护进程是 1Person CLI 的一部分。装好 [1Person CLI](/cli) 后，在自己机器上跑：
+守护进程是 1Person CLI 的一部分。构建好 [1Person CLI](/cli) 后，在自己机器上跑：
 
 ```bash
-1person daemon start
+1p daemon --runtime_id <runtime-uuid>
 ```
+
+它在前台运行，Ctrl-C 停掉——没有后台模式，也没有 `stop` 命令。给它一个专属终端，或者挂到进程管理器下面，让它比 shell 活得久。
 
 启动后它会做四件事：
 
@@ -25,19 +27,20 @@ import { Mermaid } from "@/components/mermaid";
 3. 向服务器注册自己，以及它探测到的那款工具对应的运行时
 4. 持续**每 15 秒轮询一次**是否有任务要领，**每 30 秒发一次心跳**。有任务入队时，服务器还会通过 WebSocket 推一帧 `task_available`，所以新任务不用等下一次轮询就会被领走
 
-常用命令：
+守护进程是一条命令，带这些 flag——它没有子命令：
 
-| 命令 | 作用 |
+| Flag | 作用 |
 |---|---|
-| `1person daemon start` | 启动（默认后台，加 `--foreground` 前台运行）|
-| `1person daemon stop` | 停止 |
-| `1person daemon restart` | 重启 |
-| `1person daemon status` | 查看状态 |
-| `1person daemon logs` | 查看日志（加 `-f` 跟随）|
+| `--runtime_id` | 这个守护进程服务的运行时（必填）|
+| `--workspace_id` | 用哪一枚已保存的守护进程令牌 |
+| `--token` | 用这枚守护进程令牌，忽略已保存的 |
+| `--path` | 配置文件路径 |
+| `--heartbeat_ms` | 心跳间隔（默认 30000）|
+| `--claim_ms` | 领取任务的轮询间隔（默认 15000）|
 
-完整 CLI 参考见 [CLI 命令速查](/cli)。
+日志写到 stdout，所以报错就在你启动它的那个终端里。完整 CLI 参考见 [CLI 命令速查](/cli)。
 
-**桌面应用自带守护进程。**用 [桌面应用](/desktop-app) 就不必手动 `1person daemon start`——它启动时会自动拉起守护进程。哪种方式更适合你的工作流，详见 [桌面应用](/desktop-app) 页面。
+**桌面应用自带守护进程。**用 [桌面应用](/desktop-app) 就不必手动 `1p daemon`——它启动时会自动拉起守护进程。哪种方式更适合你的工作流，详见 [桌面应用](/desktop-app) 页面。
 
 ## 为什么一台机器会有多个运行时
 
@@ -80,12 +83,12 @@ graph TD
 
 ## 一次能并发跑多少任务
 
-1Person 对并发有两层限额：
+并发由两层限额决定：
 
-- **守护进程层**：默认 **20 个执行任务并发**（环境变量 `ONEPERSON_DAEMON_MAX_CONCURRENT_TASKS` 可调）
-- **智能体层**：每个智能体默认 **6 个执行任务并发**（智能体配置里改）
+- **智能体层**：每个智能体默认 **6 个执行任务并发**（在 **Agents** 页面里改）
+- **守护进程层**：守护进程本身是单线程的 —— 一次领一个任务，跑完才领下一个
 
-两层中更紧的那层生效。如果你的守护进程已经在跑 20 个任务，即使某个智能体还有余量，新的任务也要等。
+两层中更紧的那层生效。如果你的守护进程正忙着跑一个任务，即使某个智能体还有余量，新的任务也要等。
 
 如果你看到执行任务卡在 `queued` 状态不 `dispatched`，通常就是这两层里某一层打满了。
 
@@ -97,11 +100,10 @@ graph TD
 
 ## Agent 不工作怎么排查
 
-遇到「我的智能体不工作」类问题，先过一遍这三步：
+遇到「我的智能体不工作」类问题，先过一遍这两步：
 
-1. 跑 `1person daemon status`，确认守护进程在运行且在线
-2. 跑 `1person daemon logs -f`，看是否有错误
-3. 去 1Person 界面的 **Runtimes** 页面，确认你的运行时显示「在线」
+1. 打开 1Person 界面的 **Runtimes** 页面，确认你的运行时显示"在线"
+2. 读守护进程的终端输出——日志写到 stdout，报错就在那里
 
 更多场景见 [Troubleshooting](/troubleshooting)。
 

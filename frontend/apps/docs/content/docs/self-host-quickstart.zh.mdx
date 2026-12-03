@@ -140,36 +140,37 @@ RESEND_FROM_EMAIL=noreply@yourdomain.com
 
 ## 5. 连接命令行工具到你自己的 server
 
-命令行装法和 [Cloud 快速上手 → 2. 装命令行工具](/cloud-quickstart#2-装-multica-命令行工具) 一样——Homebrew / 脚本 / PowerShell 任选。
+CLI 的构建方式和 [Cloud 快速上手 → 2. 构建 1Person CLI](/cloud-quickstart#2-构建-1person-cli) 一样——从仓库源码构建。
 
 ### 5a. 同一台机器
 
-CLI 和 server 在同一台机器上时，默认参数就够用：
+CLI 和 server 在同一台机器上时，默认参数就够用——直接对着后端登录：
 
 ```bash
-1person setup self-host
+1p login --server_url http://localhost:8080
 ```
 
-会自动连 `http://localhost:8080`（backend）+ `http://localhost:3000`（frontend），引导你在浏览器里登录、把 PAT 存到本地、**自动启动守护进程**。
+会话令牌存进 `~/.config/1person/config.json`。然后签发一枚守护进程令牌，再启动守护进程：
+
+```bash
+1p pair --workspace_id <workspace-uuid>
+1p daemon --runtime_id <runtime-uuid>
+```
 
 ### 5b. 跨机访问：用反向代理把服务挡在前面
 
 因为 compose 默认只监听 `127.0.0.1`，从别的机器跑的 daemon 是连不上 `http://<server-ip>:8080` 的——这也是有意为之，否则服务密钥会直接暴露在公网。正确做法是在 server 上跑一个反向代理（Caddy / nginx / Cloudflare Tunnel），由它终结 TLS，再反代到 `127.0.0.1:8080`（backend）和 `127.0.0.1:3000`（frontend）。然后把 CLI 指到公开的 HTTPS 域名：
 
 ```bash
-1person setup self-host \
-  --server-url https://<你的域名> \
-  --app-url https://<你的域名>
+1p login --server_url https://<你的域名>
 ```
 
-<Callout type="info">
-更习惯用环境变量？省略对应 flag 时，`setup self-host` 会读取 `ONEPERSON_SERVER_URL` 和 `ONEPERSON_APP_URL`（同时设置时 flag 优先）。`ONEPERSON_SERVER_URL` 也接受[环境变量](/environment-variables)里那种 `ws://…/ws` 的 daemon 写法，并自动归一化为 HTTP 地址。
-</Callout>
+CLI 会把这个地址存进配置文件，之后每次请求都用它。
 
 最小可用的 Caddyfile，单域名同时挂前后端（带 WebSocket 转发，daemon 和网页端都依赖）：
 
 ```nginx
-multica.example.com {
+1person.example.com {
     # WebSocket 路由——必须在 catch-all 之前
     @ws path /ws /ws/*
     handle @ws {
@@ -188,7 +189,7 @@ multica.example.com {
 }
 ```
 
-代理起好之后，记得在 server 的 `.env` 里把 `FRONTEND_ORIGIN` 设成 `https://multica.example.com` 并重启后端，否则 WebSocket 的 origin 校验会把浏览器拒掉（见 [故障排查 → WebSocket 连不上](/troubleshooting#websocket-连不上)）。
+代理起好之后，记得在 server 的 `.env` 里把 `FRONTEND_ORIGIN` 设成 `https://1person.example.com` 并重启后端，否则 WebSocket 的 origin 校验会把浏览器拒掉（见 [故障排查 → WebSocket 连不上](/troubleshooting#websocket-连不上)）。
 
 [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) 也是不错的选择——它直接给一个公开域名 + TLS，host 上不用对外暴露任何端口。Nginx 也能做（分 `app.` / `api.` 两个域名 + `proxy_set_header Upgrade` 转 WebSocket），关键就是终结 TLS、并在 `/ws` 上转发 `Upgrade` 头。
 
@@ -255,9 +256,7 @@ curl -H "Host: api.1person.dev.lan" http://<ingress-ip>/healthz
 然后浏览器打开 `http://1person.dev.lan`，回到上面的 [第 4 步——首次登录](#4-首次登录--创建工作区) 继续。命令行连到你的 Ingress 主机：
 
 ```bash
-1person setup self-host \
-  --server-url http://api.1person.dev.lan \
-  --app-url http://1person.dev.lan
+1p login --server_url http://api.1person.dev.lan
 ```
 
 只想拉最新镜像、不动 chart：`kubectl -n 1person rollout restart deploy/1person-backend deploy/1person-frontend`。要锁到某个 1Person 版本，就在 values 文件里设 `images.backend.tag` / `images.frontend.tag`，再 `helm upgrade`。`helm -n 1person uninstall 1person` 只删工作负载，PVC 和 Secret 都保留；`kubectl delete namespace 1person` 才会全清。

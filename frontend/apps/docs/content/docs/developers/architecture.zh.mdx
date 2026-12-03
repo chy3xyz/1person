@@ -5,18 +5,17 @@ description: Technical architecture of the 1Person platform.
 
 ## Overview
 
-1Person is a Go backend + monorepo frontend (pnpm workspaces + Turborepo) with shared packages.
+1Person 是一个 monorepo：Zig 后端（`backend/zserver/`）加上 pnpm workspaces 的前端（`frontend/`），共享包放在 `frontend/packages/` 里。
 
 ```
 ┌──────────────┐     ┌──────────────┐     ┌──────────────────┐
-│   Next.js    │────>│  Go Backend  │────>│   PostgreSQL     │
-│   Frontend   │<────│  (Chi + WS)  │<────│   (pgvector)     │
+│   Next.js    │────>│  Zig Backend │────>│   PostgreSQL     │
+│   Frontend   │<────│ (zfinal + WS)|<────│   (pgvector)     │
 └──────────────┘     └──────┬───────┘     └──────────────────┘
                             │
                      ┌──────┴───────┐
                      │ Agent Daemon │  (runs on your machine)
-                     │Claude/Codex/ │
-                     │OpenClaw/Code │
+                     │ OpenCode/Claude/Codex/dsh/pi │
                      └──────────────┘
 ```
 
@@ -24,26 +23,26 @@ description: Technical architecture of the 1Person platform.
 
 | Directory | Purpose | Technology |
 |-----------|---------|------------|
-| `server/` | Go backend | Chi router, sqlc for DB, gorilla/websocket |
-| `apps/web/` | Next.js frontend | App Router |
-| `apps/desktop/` | Electron desktop app | electron-vite |
-| `apps/docs/` | Documentation site | Fumadocs |
-| `packages/core/` | Headless business logic | Zero react-dom, all-platform reuse |
-| `packages/ui/` | Atomic UI components | Zero business logic, shadcn-based |
-| `packages/views/` | Shared business pages | Zero next/\*, zero react-router imports |
-| `packages/tsconfig/` | Shared TypeScript config | — |
-| `packages/eslint-config/` | Shared ESLint config | — |
+| `backend/zserver/` | Zig backend and the `1p` CLI | zfinal, zcli, PostgreSQL |
+| `frontend/apps/web/` | Next.js frontend | App Router |
+| `frontend/apps/desktop/` | Electron desktop app | electron-vite |
+| `frontend/apps/mobile/` | Expo mobile app | React Native |
+| `frontend/apps/docs/` | Documentation site | SolidStart + MDX |
+| `frontend/packages/core/` | Headless business logic | Zero react-dom, all-platform reuse |
+| `frontend/packages/ui/` | Atomic UI components | Zero business logic, shadcn-based |
+| `frontend/packages/views/` | Shared business pages | Zero next/\*, zero react-router imports |
+| `frontend/packages/tsconfig/` | Shared TypeScript config | — |
+| `frontend/packages/eslint-config/` | Shared ESLint config | — |
 
 ## Backend Structure
 
-- **Entry points** (`cmd/`): `server` (HTTP API), `1person` (CLI + daemon), `migrate`
-- **Handlers** (`internal/handler/`): One file per domain (issue, comment, agent, auth, daemon)
-- **Real-time** (`internal/realtime/`): Hub manages WebSocket clients, server broadcasts events
-- **Auth** (`internal/auth/` + `internal/middleware/`): JWT (HS256), middleware sets `X-User-ID` and `X-User-Email` headers
-- **Task lifecycle** (`internal/service/task.go`): enqueue → claim → start → complete/fail
-- **Agent SDK** (`pkg/agent/`): Unified `Backend` interface for executing prompts via Claude Code or Codex
-- **Daemon** (`internal/daemon/`): Auto-detects CLIs, registers runtimes, polls for tasks
-- **Database**: PostgreSQL 17 with pgvector, sqlc generates code from SQL in `pkg/db/queries/`
+- **Modules** (`src/modules/<domain>/`): 每个业务域一个目录 —— `handler.zig`（HTTP 层）、`service.zig`（业务逻辑）、`model.zig`（数据库访问）、`routes.zig`（路由注册）
+- **Router** (`src/router.zig`): 把所有模块的路由挂到 zfinal 上
+- **Auth** (`src/auth.zig` + `src/middleware.zig`): JWT（HS256）；`validateToken` 判定令牌类型（PAT / 守护进程令牌 / JWT）
+- **Realtime** (`src/modules/realtime/`): WebSocket 客户端与事件广播
+- **Daemon** (`src/cli/daemon.zig`): 向服务端注册、发心跳、领任务，在本机跑 agent CLI
+- **CLI** (`src/cli/`): `1p` 二进制（`zig build` 产出 `zig-out/bin/1p`）
+- **Database**: PostgreSQL 17 + pgvector，迁移在 `backend/zserver/migrations/`
 
 ## Frontend Architecture
 
@@ -53,9 +52,9 @@ All shared packages export raw `.ts`/`.tsx` files (no pre-compilation). The cons
 
 ### Package Boundaries
 
-- `packages/core/` — zero react-dom, zero localStorage, zero UI libs. All Zustand stores live here.
-- `packages/ui/` — pure UI components, zero business logic.
-- `packages/views/` — zero `next/*`, zero `react-router-dom`. Uses `NavigationAdapter` for routing.
+- `frontend/packages/core/` — zero react-dom, zero localStorage, zero UI libs. All Zustand stores live here.
+- `frontend/packages/ui/` — pure UI components, zero business logic.
+- `frontend/packages/views/` — zero `next/*`, zero `react-router-dom`. Uses `NavigationAdapter` for routing.
 
 ### State Management
 
@@ -66,8 +65,8 @@ All shared packages export raw `.ts`/`.tsx` files (no pre-compilation). The cons
 ### Data Flow
 
 ```
-Browser → ApiClient (shared/api) → REST API (Chi handlers) → sqlc queries → PostgreSQL
-Browser ← WSClient (shared/api) ← WebSocket ← Hub.Broadcast() ← Handlers/TaskService
+Browser → ApiClient (packages/core/api) → REST API (zfinal handlers) → PostgreSQL
+Browser ← WSClient (packages/core/api) ← WebSocket ← realtime hub ← handlers
 ```
 
 ## Multi-tenancy
