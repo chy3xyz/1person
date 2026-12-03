@@ -10,6 +10,15 @@ export default defineConfig({
   // loaded machine can still take a while — 30s was not enough.
   timeout: 60000,
   retries: 0,
+  // Playwright's default is one worker per CPU core. Each worker drives its
+  // own Chromium, and every one of them races `next dev` for the same
+  // cores — on a machine that is already busy (a dev box usually runs a
+  // browser, an IDE and the app itself) the compiles and the browsers starve
+  // each other and tests hit their timeouts even though nothing is broken.
+  // Two workers keep the suite under the saturation point, and it finishes
+  // faster than the oversubscribed run did. CI has fewer cores and no dev
+  // server to starve, but it still runs the suite one worker at a time.
+  workers: process.env.CI ? 1 : 2,
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL ?? process.env.FRONTEND_ORIGIN ?? "http://localhost:3000",
     headless: true,
