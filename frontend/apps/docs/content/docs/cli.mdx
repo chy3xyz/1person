@@ -1,166 +1,171 @@
 ---
 title: CLI command reference
-description: One-page overview of every top-level 1Person CLI command. For full usage, run `1person <command> --help`.
+description: Every command the 1Person CLI ships today, with the flags each one takes.
 ---
 
 import { Callout } from "fumadocs-ui/components/callout";
 
-The 1Person CLI mirrors almost everything the Web UI can do (create [issues](/issues), assign [agents](/agents), start the [daemon](/daemon-runtimes), and more). This page lists every top-level command with a one-line description. For the full set of flags and examples, run `1person <command> --help`.
+The 1Person CLI is the `1p` binary. It covers the parts of the product that
+have to run on your own machine — authentication, the local daemon, and
+read-only listings of your workspaces, agents and issues. Everything else is
+driven from the web app.
+
+<Callout type="info">
+The CLI is being rebuilt. The list below is what the current build ships:
+ten commands, all flat — there are no nested subcommands yet. The web app
+remains the full product surface.
+</Callout>
+
+## Getting the CLI
+
+There is no published `1p` binary yet — build it from a checkout of the
+repository:
+
+```bash
+git clone https://github.com/chy3xyz/1person.git
+cd 1person/backend/zserver
+zig build
+```
+
+The build needs Zig 0.17.1; the pinned `zfinal` and `zcli` dependencies are
+fetched automatically. The binary lands at
+`backend/zserver/zig-out/bin/1p` — put that directory on your `PATH`, or call
+the binary where it is:
+
+```bash
+backend/zserver/zig-out/bin/1p --help
+```
+
+## Commands at a glance
+
+| Command | Purpose |
+|---|---|
+| `1p login` | Log in with an email verification code and store the session token |
+| `1p pair` | Mint a workspace-bound daemon token and store it |
+| `1p daemon` | Run the local daemon worker loop |
+| `1p workspaces` | List the workspaces you can access |
+| `1p agents` | List the agents of a workspace |
+| `1p agent` | Bind an agent to a local working directory |
+| `1p issues` | List the issues of a workspace |
+| `1p config` | Show the resolved config file |
+| `1p update` | Download and replace the `1p` binary |
+| `1p version` | Print the version |
 
 ## Getting authenticated
 
-Run this the first time you use the CLI to obtain a **personal access token (PAT)**:
+`1p login` asks for an email address and the verification code the server
+sends to it:
 
 ```bash
-1person login
+1p login --email you@example.com
 ```
 
-Your browser opens automatically. After you approve in the web app, the CLI saves the PAT (prefixed with `1p_`) to `~/.config/1person/config.json`. Every subsequent command authenticates with that PAT.
+The server emails the code; the CLI asks for it when it isn't passed on the
+command line. In a headless setup, supply it directly:
 
-<Callout type="tip">
-For CI or headless environments, skip the browser flow: create a PAT in the web app under **Settings → Personal Access Tokens**, then run `1person login --token <1p_...>` to supply it directly.
-</Callout>
+```bash
+1p login --email you@example.com --code 123456
+```
 
-For the difference between token types, see [Authentication and tokens](/auth-tokens).
+Both flags are optional — run `1p login` and the CLI prompts for whatever is
+missing. `--server_url` points the CLI at a backend other than
+`http://localhost:8080`, and `--path` overrides the config file location.
 
-## Auth and setup
+The session token is written to `~/.config/1person/config.json` with mode
+0600, alongside the server URL and any daemon tokens.
 
-| Command | Purpose |
+For the difference between token types, see
+[Authentication and tokens](/auth-tokens).
+
+## The daemon
+
+The daemon runs on your machine and claims the work the server hands it. It
+runs in the foreground:
+
+```bash
+1p daemon --runtime_id <runtime-uuid>
+```
+
+Before it can run, it needs a daemon token — one bound to a single
+workspace and usable only by a daemon. `1p pair` mints one:
+
+```bash
+1p pair --workspace_id <workspace-uuid>
+```
+
+The token is stored in the config file under that workspace. `1p daemon`
+picks it up from there: `--workspace_id` says which stored token to use, and
+`--token` overrides it entirely.
+
+| Flag | Purpose |
 |---|---|
-| `1person login` | Log in and save a PAT |
-| `1person auth status` | Show current login status, user, and workspace |
-| `1person auth logout` | Clear the local PAT |
-| `1person setup cloud` | One-shot setup for 1Person Cloud (login + install daemon) |
-| `1person setup self-host` | One-shot setup for a self-hosted backend |
+| `--runtime_id` | The runtime this daemon services (required) |
+| `--workspace_id` | Which stored daemon token to use |
+| `--token` | Use this daemon token instead of a stored one |
+| `--path` | Config file path |
+| `--heartbeat_ms` | Heartbeat interval (default 30000) |
+| `--claim_ms` | Claim poll interval (default 15000) |
 
-## Workspaces and members
+The daemon registers itself with the server, reports which local agent CLI
+this machine can run, and then heartbeats and claims work over a WebSocket.
+It stops on Ctrl-C.
 
-| Command | Purpose |
-|---|---|
-| `1person workspace list` | List every workspace you can access |
-| `1person workspace get <slug>` | Show details for one workspace |
-| `1person workspace member list` | List members of the current workspace |
-| `1person workspace update <id> --name "..." [--description "..."] [--context "..."] [--issue-prefix "..."]` | Update workspace metadata (admin/owner). Long fields accept `--description-stdin` / `--context-stdin`. |
+## Listing what you have
 
-## Issues and projects
+Three read-only listings, all of which need a logged-in session:
+
+```bash
+1p workspaces
+1p agents --workspace_id <workspace-uuid>
+1p issues --workspace_id <workspace-uuid>
+```
+
+`1p workspaces` needs no workspace of its own; the other two need
+`--workspace_id` and say so if you leave it out. The output is one
+`id<TAB>name` pair per line, or `(no items)` when there is nothing.
+
+## Binding an agent to a directory
+
+`1p agent` is the one command that changes something. It binds an agent to
+the git repository the agent works in:
+
+```bash
+1p agent --agent_id <agent-uuid> --workspace_id <workspace-uuid> --local_path /path/to/repo
+```
+
+`--local_path` must be an absolute path — it names a directory on the
+machine that runs the daemon, not the machine you type the command on.
+`--clear` removes the binding, which puts the agent back to answering only.
+
+## Keeping the CLI current
+
+`1p update` downloads the latest release, checks its checksum and replaces
+the binary:
+
+```bash
+1p update
+```
+
+`--from` points at a different release base and `--target` at a different
+binary path.
 
 <Callout type="info">
-`list` commands (`1person issue list`, `autopilot list`, `project list`, etc.) print short, copy-paste-ready IDs by default — issue keys like `MUL-123` for issues, short UUID prefixes for the rest. The `<id>` argument on the follow-up commands below accepts either the short ID or the full UUID, so the typical flow is `1person issue list` → copy the key → `1person issue get MUL-123`. Pass `--full-id` to a list command when you need the canonical UUID.
+No `1p` release has been published yet, so `1p update` has nothing to download
+today. Rebuild from source instead.
 </Callout>
 
-| Command | Purpose |
-|---|---|
-| `1person issue list` | List issues (prints copy-paste-ready issue keys) |
-| `1person issue get <id>` | Show a single issue (accepts an issue key or a UUID) |
-| `1person issue create --title "..."` | Create a new issue |
-| `1person issue update <id> ...` | Update an issue (status, priority, assignee, etc.) |
-| `1person issue assign <id> --agent <slug>` | Assign to an agent (triggers a task immediately) |
-| `1person issue status <id> --set <status>` | Shortcut to change status |
-| `1person issue search <query>` | Keyword search |
-| `1person issue runs <id>` | Show agent runs on an issue |
-| `1person issue rerun <id>` | Re-enqueue a fresh task for the issue's current agent assignee |
-| `1person issue comment <id> ...` | Nested: view / post comments |
-| `1person issue subscriber <id> ...` | Nested: subscribe / unsubscribe |
-| `1person project list/get/create/update/delete/status` | Project CRUD |
+## Getting the full flag list
 
-## Agents and skills
-
-| Command | Purpose |
-|---|---|
-| `1person agent list` | List the workspace's agents |
-| `1person agent get <slug>` | Show an agent's configuration |
-| `1person agent create ...` | Create an agent |
-| `1person agent update <slug> ...` | Update an agent |
-| `1person agent archive <slug>` | Archive |
-| `1person agent restore <slug>` | Restore an archived agent |
-| `1person agent tasks <slug>` | Show an agent's task history |
-| `1person agent skills ...` | Nested: attach / detach skills |
-| `1person skill list/get/create/update/delete` | Skill CRUD |
-| `1person skill import ...` | Import a skill from GitHub, ClawHub, or the local machine |
-| `1person skill files ...` | Nested: manage a skill's files |
-
-### Skill import conflicts
-
-`1person skill import --url <url>` defaults to `--on-conflict fail`. If a skill
-with the same name already exists, the command exits with a structured
-`conflict` result and does not change the workspace.
-
-Use `--on-conflict overwrite` when you created the existing skill and want to
-replace its content while preserving its ID and agent bindings. Use
-`--on-conflict rename` to import a copy with an automatic suffix such as `-2`.
-Use `--on-conflict skip` to leave the existing skill untouched and report
-`skipped`.
+`1p --help` prints the command list. A subcommand's own `--help` currently
+prints that same list rather than the subcommand's flags — the CLI
+framework cannot render a subcommand's help yet.
 
 ```bash
-1person skill import --url https://skills.sh/acme/repo/review-helper
-1person skill import --url https://skills.sh/acme/repo/review-helper --on-conflict overwrite
-1person skill import --url https://skills.sh/acme/repo/review-helper --on-conflict rename
-1person skill import --url https://skills.sh/acme/repo/review-helper --on-conflict skip
+1p --help
 ```
-
-## Squads
-
-| Command | Purpose |
-|---|---|
-| `1person squad list` | List squads in the workspace |
-| `1person squad get <id>` | Show a single squad |
-| `1person squad create --name "..." --leader <agent>` | Create a squad (owner / admin) |
-| `1person squad update <id> ...` | Update name, description, instructions, leader, or avatar |
-| `1person squad delete <id>` | Archive (soft-delete) — transfers assigned issues to the leader |
-| `1person squad member list/add/remove/set-role <squad-id>` | Manage squad members and update roles in place |
-| `1person squad activity <issue-id> <action\|no_action\|failed> --reason "..."` | Used by squad leader agents to record an evaluation per turn |
-
-See [Squads](/squads) for the full model.
-
-## Autopilots
-
-| Command | Purpose |
-|---|---|
-| `1person autopilot list` | List every autopilot in the workspace |
-| `1person autopilot get <id>` | Show a single autopilot |
-| `1person autopilot create ...` | Create an autopilot |
-| `1person autopilot update <id> ...` | Update |
-| `1person autopilot delete <id>` | Delete |
-| `1person autopilot runs <id>` | Show run history |
-| `1person autopilot trigger <id>` | Trigger a run manually |
-
-## Daemon and runtimes
-
-| Command | Purpose |
-|---|---|
-| `1person daemon start` | Start the daemon (background by default; add `--foreground` to run in the foreground) |
-| `1person daemon stop` | Stop the daemon |
-| `1person daemon restart` | Restart the daemon |
-| `1person daemon status` | Check whether the daemon is online and its concurrency |
-| `1person daemon logs` | View daemon logs |
-| `1person runtime list` | List runtimes in the current workspace |
-| `1person runtime usage` | Show resource usage |
-| `1person runtime activity` | Recent activity log |
-| `1person runtime update <id> ...` | Update a runtime's configuration |
-
-## Miscellaneous
-
-| Command | Purpose |
-|---|---|
-| `1person repo checkout <url>` | Clone a repo locally for agents to use |
-| `1person config` | View or edit local CLI configuration |
-| `1person version` | Print the CLI version |
-| `1person update` | Upgrade the CLI to the latest release |
-| `1person attachment download <id>` | Download an attachment from an issue or comment |
-
-## Getting full flags
-
-Every command supports `--help`:
-
-```bash
-1person issue create --help
-1person agent update --help
-```
-
-v2 will ship a dedicated detailed reference page for each command.
 
 ## Next steps
 
 - [Authentication and tokens](/auth-tokens) — PAT vs. JWT vs. daemon token
-- [Daemon and runtimes](/daemon-runtimes) — how the `daemon` commands work under the hood
-- [Creating and configuring agents](/agents-create) — all options for `1person agent create`
+- [Daemon and runtimes](/daemon-runtimes) — how the daemon works under the hood
+- [Creating and configuring agents](/agents-create) — the web app's agent setup

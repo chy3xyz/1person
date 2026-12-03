@@ -1,160 +1,140 @@
 ---
 title: CLI コマンドリファレンス
-description: すべてのトップレベル 1Person CLI コマンドを 1 ページにまとめた概要です。完全な使い方は `1person <command> --help` を実行してください。
+description: 1Person CLI が現在備えているすべてのコマンドと、各コマンドが受け取るフラグ。
 ---
 
 import { Callout } from "fumadocs-ui/components/callout";
 
-1Person CLI は、Web UI でできるほぼすべての操作をそのまま提供します（[イシュー](/issues)の作成、[エージェント](/agents)の割り当て、[デーモン](/daemon-runtimes)の起動など）。このページでは、すべてのトップレベルコマンドを 1 行の説明とともに一覧します。フラグや例の完全な一覧は `1person <command> --help` を実行してください。
+1Person CLI は `1p` というバイナリです。製品の中で自分のマシン上で動かす必要がある範囲だけを対象にします — 認証、ローカルのデーモン、そしてワークスペース・エージェント・issue の読み取り専用の一覧。残りはすべて Web アプリから操作します。
+
+<Callout type="info">
+CLI はまだ作り直し中です。以下が現在のビルドが実際に備えているコマンドです：10 個、すべてフラットで、ネストしたサブコマンドはまだありません。完全な製品面はいずれも Web アプリ側に残っています。
+</Callout>
+
+## CLI を用意する
+
+公開されている `1p` バイナリはまだありません。リポジトリを clone してビルドしてください：
+
+```bash
+git clone https://github.com/chy3xyz/1person.git
+cd 1person/backend/zserver
+zig build
+```
+
+ビルドには Zig 0.17.1 が必要です。`zfinal` と `zcli` の依存は build.zig.zon で固定したバージョンから自動的に取得されます。バイナリは `backend/zserver/zig-out/bin/1p` に出る — そのディレクトリを `PATH` に追加するか、パスを指定して呼び出してください：
+
+```bash
+backend/zserver/zig-out/bin/1p --help
+```
+
+## コマンド一覧
+
+| コマンド | 用途 |
+|---|---|
+| `1p login` | メールアドレスの認証コードでログインし、セッショントークンを保存する |
+| `1p pair` | ワークスペースに紐づいたデーモントークンを発行して保存する |
+| `1p daemon` | ローカルデーモンのワーカーループを実行する |
+| `1p workspaces` | アクセスできるワークスペースを一覧する |
+| `1p agents` | あるワークスペースのエージェントを一覧する |
+| `1p agent` | エージェントをローカルの作業ディレクトリに紐づける |
+| `1p issues` | あるワークスペースの issue を一覧する |
+| `1p config` | 解決された設定ファイルを表示する |
+| `1p update` | `1p` バイナリをダウンロードして置き換える |
+| `1p version` | バージョンを表示する |
 
 ## 認証する
 
-CLI を初めて使うときにこのコマンドを実行して、**パーソナルアクセストークン（PAT）**を取得します。
+`1p login` はメールアドレスと、サーバーからそのアドレス宛に送られる認証コードを入力します：
 
 ```bash
-1person login
+1p login --email you@example.com
 ```
 
-ブラウザが自動的に開きます。Web アプリで承認すると、CLI が PAT（`1p_` プレフィックス付き）を `~/.config/1person/config.json` に保存します。これ以降のすべてのコマンドはこの PAT で認証されます。
+認証コードはサーバーからメールで届きます。コマンドラインで渡さない場合は CLI がプロンプトで尋ねます。ヘッドレス環境では直接渡せます：
 
-<Callout type="tip">
-CI やヘッドレス環境では、ブラウザフローをスキップできます。Web アプリの **Settings → Personal Access Tokens** で PAT を作成し、`1person login --token <1p_...>` で直接渡してください。
-</Callout>
+```bash
+1p login --email you@example.com --code 123456
+```
 
-トークンの種類による違いについては、[認証とトークン](/auth-tokens)を参照してください。
+どちらのフラグも任意です — `1p login` を実行すれば、足りないものは CLI が尋ねます。`--server_url` は `http://localhost:8080` 以外のバックエンドを指し、`--path` は設定ファイルの位置を上書きします。
 
-## 認証とセットアップ
+セッショントークンは `~/.config/1person/config.json` に 0600 の権限で書き込まれ、サーバー URL とデーモントークンと同じ場所に置かれます。
 
-| コマンド | 用途 |
+トークンの種類の違いについては[認証とトークン](/auth-tokens)を参照してください。
+
+## デーモン
+
+デーモンは自分のマシンで動き、サーバーが渡した作業を取りに行きます。フォアグラウンドで動きます：
+
+```bash
+1p daemon --runtime_id <runtime-uuid>
+```
+
+動かす前にデーモントークンが必要です — 1 つのワークスペースに紐づき、デーモンだけが使えるトークンです。`1p pair` がそれを発行します：
+
+```bash
+1p pair --workspace_id <workspace-uuid>
+```
+
+トークンはワークスペースごとに設定ファイルへ保存されます。`1p daemon` はそこから読み込みます：`--workspace_id` は保存済みのどのトークンを使うか、`--token` はそれを完全に上書きします。
+
+| フラグ | 用途 |
 |---|---|
-| `1person login` | ログインして PAT を保存 |
-| `1person auth status` | 現在のログイン状態、ユーザー、ワークスペースを表示 |
-| `1person auth logout` | ローカルの PAT を削除 |
-| `1person setup cloud` | 1Person Cloud のワンショットセットアップ（ログイン + デーモンのインストール） |
-| `1person setup self-host` | セルフホストバックエンドのワンショットセットアップ |
+| `--runtime_id` | このデーモンが担当するランタイム（必須） |
+| `--workspace_id` | 保存済みのどのデーモントークンを使うか |
+| `--token` | 保存済みではなくこのデーモントークンを使う |
+| `--path` | 設定ファイルのパス |
+| `--heartbeat_ms` | ハートビートの間隔（既定 30000） |
+| `--claim_ms` | 作業を取りに行くポーリング間隔（既定 15000） |
 
-## ワークスペースとメンバー
+デーモンはまずサーバーに自身を登録し、このマシンで動く agent CLI を報告し、そのあと WebSocket でハートビートを送り作業を受け取ります。Ctrl-C で停止します。
 
-| コマンド | 用途 |
-|---|---|
-| `1person workspace list` | アクセスできるすべてのワークスペースを一覧 |
-| `1person workspace get <slug>` | 1 つのワークスペースの詳細を表示 |
-| `1person workspace member list` | 現在のワークスペースのメンバーを一覧 |
-| `1person workspace update <id> --name "..." [--description "..."] [--context "..."] [--issue-prefix "..."]` | ワークスペースのメタデータを更新（admin/owner）。長いフィールドは `--description-stdin` / `--context-stdin` を使用できます。 |
+## 手元にあるものを一覧する
 
-## イシューとプロジェクト
+3 つの読み取り専用の一覧で、いずれもログイン済みのセッションが必要です：
+
+```bash
+1p workspaces
+1p agents --workspace_id <workspace-uuid>
+1p issues --workspace_id <workspace-uuid>
+```
+
+`1p workspaces` にはワークスペースの指定は不要です。残り 2 つは `--workspace_id` が必須で、渡さなければそのままエラーになります。出力は 1 行につき `id<TAB>name` の組で、対象がなければ `(no items)` になります。
+
+## エージェントをディレクトリに紐づける
+
+`1p agent` が唯一の書き込みを行うコマンドです。エージェントが作業する git リポジトリに紐づけます：
+
+```bash
+1p agent --agent_id <agent-uuid> --workspace_id <workspace-uuid> --local_path /path/to/repo
+```
+
+`--local_path` は絶対パスでなければなりません — デーモンが動くマシン上のディレクトリを指すもので、コマンドを打ち込んだマシンとは別です。`--clear` は紐づけを解除し、エージェントは回答だけをする状態に戻ります。
+
+## CLI を最新に保つ
+
+`1p update` は最新のリリースをダウンロードし、checksum を確かめてバイナリを置き換えます：
+
+```bash
+1p update
+```
+
+`--from` で別のリリース元を、`--target` で別のバイナリのパスを指定できます。
 
 <Callout type="info">
-`list` 系のコマンド（`1person issue list`、`autopilot list`、`project list` など）は、デフォルトで短く**そのままコピー＆ペーストできる** ID を出力します。イシューは `MUL-123` のようなイシューキー、それ以外のリソースは短い UUID プレフィックスです。以下の後続コマンドの `<id>` 引数は短い ID と完全な UUID のどちらも受け取るため、一般的な流れは `1person issue list` → キーをコピー → `1person issue get MUL-123` となります。正式な UUID が必要なときは `list` コマンドに `--full-id` を渡してください。
+`1p` のリリースはまだ公開されていないので、`1p update` でダウンロードできるものは今日まだありません。代わりにソースからビルドし直してください。
 </Callout>
 
-| コマンド | 用途 |
-|---|---|
-| `1person issue list` | イシューを一覧（コピー＆ペーストできるイシューキーを出力） |
-| `1person issue get <id>` | 単一のイシューを表示（イシューキーまたは UUID を受け取る） |
-| `1person issue create --title "..."` | 新しいイシューを作成 |
-| `1person issue update <id> ...` | イシューを更新（ステータス、優先度、担当者など） |
-| `1person issue assign <id> --agent <slug>` | エージェントに割り当て（即座にタスクをトリガー） |
-| `1person issue status <id> --set <status>` | ステータス変更のショートカット |
-| `1person issue search <query>` | キーワード検索 |
-| `1person issue runs <id>` | イシュー上のエージェント実行を表示 |
-| `1person issue rerun <id>` | イシューの現在のエージェント担当者向けに新しいタスクを再キューイング |
-| `1person issue comment <id> ...` | ネスト: コメントの表示 / 投稿 |
-| `1person issue subscriber <id> ...` | ネスト: 購読 / 購読解除 |
-| `1person project list/get/create/update/delete/status` | プロジェクトの CRUD |
+## フラグをすべて見る
 
-## エージェントとスキル
-
-| コマンド | 用途 |
-|---|---|
-| `1person agent list` | ワークスペースのエージェントを一覧 |
-| `1person agent get <slug>` | エージェントの構成を表示 |
-| `1person agent create ...` | エージェントを作成 |
-| `1person agent update <slug> ...` | エージェントを更新 |
-| `1person agent archive <slug>` | アーカイブ |
-| `1person agent restore <slug>` | アーカイブ済みのエージェントを復元 |
-| `1person agent tasks <slug>` | エージェントのタスク履歴を表示 |
-| `1person agent skills ...` | ネスト: スキルのアタッチ / デタッチ |
-| `1person skill list/get/create/update/delete` | スキルの CRUD |
-| `1person skill import ...` | GitHub、ClawHub、またはローカルマシンからスキルをインポート |
-| `1person skill files ...` | ネスト: スキルのファイルを管理 |
-
-### スキルインポートの競合
-
-`1person skill import --url <url>` の既定値は `--on-conflict fail` です。同じ名前のスキルがすでに存在する場合、コマンドは構造化された `conflict` 結果で終了し、ワークスペースは変更されません。
-
-既存スキルの作成者で、スキル ID とエージェントの紐付けを維持したまま内容を置き換える場合は `--on-conflict overwrite` を使います。既存スキルを残してコピーを取り込む場合は `--on-conflict rename` を使うと、`-2` のような接尾辞が自動で付きます。同名の項目を単に飛ばす場合は `--on-conflict skip` を使います。
+`1p --help` がコマンドの一覧を表示します。サブコマンド自身の `--help` は、いまは同じ一覧を表示します — サブコマンドのフラグではありません。CLI フレームワークがサブコマンドのヘルプを描画できないためです。
 
 ```bash
-1person skill import --url https://skills.sh/acme/repo/review-helper
-1person skill import --url https://skills.sh/acme/repo/review-helper --on-conflict overwrite
-1person skill import --url https://skills.sh/acme/repo/review-helper --on-conflict rename
-1person skill import --url https://skills.sh/acme/repo/review-helper --on-conflict skip
+1p --help
 ```
-
-## スクワッド
-
-| コマンド | 用途 |
-|---|---|
-| `1person squad list` | ワークスペースのスクワッドを一覧 |
-| `1person squad get <id>` | 単一のスクワッドを表示 |
-| `1person squad create --name "..." --leader <agent>` | スクワッドを作成（owner / admin） |
-| `1person squad update <id> ...` | 名前、説明、指示、リーダー、またはアバターを更新 |
-| `1person squad delete <id>` | アーカイブ（ソフト削除） — 割り当て済みのイシューをリーダーに移管 |
-| `1person squad member list/add/remove <squad-id>` | スクワッドメンバーを管理 |
-| `1person squad activity <issue-id> <action\|no_action\|failed> --reason "..."` | スクワッドリーダーエージェントがターンごとに評価を記録するために使用 |
-
-完全なモデルについては[スクワッド](/squads)を参照してください。
-
-## オートパイロット
-
-| コマンド | 用途 |
-|---|---|
-| `1person autopilot list` | ワークスペースのすべてのオートパイロットを一覧 |
-| `1person autopilot get <id>` | 単一のオートパイロットを表示 |
-| `1person autopilot create ...` | オートパイロットを作成 |
-| `1person autopilot update <id> ...` | 更新 |
-| `1person autopilot delete <id>` | 削除 |
-| `1person autopilot runs <id>` | 実行履歴を表示 |
-| `1person autopilot trigger <id>` | 手動で実行をトリガー |
-
-## デーモンとランタイム
-
-| コマンド | 用途 |
-|---|---|
-| `1person daemon start` | デーモンを起動（デフォルトはバックグラウンド。`--foreground` を追加するとフォアグラウンドで実行） |
-| `1person daemon stop` | デーモンを停止 |
-| `1person daemon restart` | デーモンを再起動 |
-| `1person daemon status` | デーモンがオンラインかどうかと同時実行数を確認 |
-| `1person daemon logs` | デーモンのログを表示 |
-| `1person runtime list` | 現在のワークスペースのランタイムを一覧 |
-| `1person runtime usage` | リソース使用量を表示 |
-| `1person runtime activity` | 最近のアクティビティログ |
-| `1person runtime update <id> ...` | ランタイムの構成を更新 |
-
-## その他
-
-| コマンド | 用途 |
-|---|---|
-| `1person repo checkout <url>` | エージェントが使用できるようにリポジトリをローカルにクローン |
-| `1person config` | ローカルの CLI 構成を表示または編集 |
-| `1person version` | CLI のバージョンを出力 |
-| `1person update` | CLI を最新のリリースにアップグレード |
-| `1person attachment download <id>` | イシューまたはコメントから添付ファイルをダウンロード |
-
-## 完全なフラグを確認する
-
-すべてのコマンドが `--help` をサポートしています。
-
-```bash
-1person issue create --help
-1person agent update --help
-```
-
-v2 では、各コマンドごとに専用の詳細なリファレンスページを提供する予定です。
 
 ## 次のステップ
 
-- [認証とトークン](/auth-tokens) — PAT vs. JWT vs. デーモントークン
-- [デーモンとランタイム](/daemon-runtimes) — `daemon` コマンドが内部でどう動作するか
-- [エージェントの作成と構成](/agents-create) — `1person agent create` のすべてのオプション
+- [認証とトークン](/auth-tokens) — PAT / JWT / デーモントークンの違い
+- [デーモンとランタイム](/daemon-runtimes) — デーモンの内部で何が起きているか
+- [エージェントの作成と構成](/agents-create) — Web アプリでのエージェント設定

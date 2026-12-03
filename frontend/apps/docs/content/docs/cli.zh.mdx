@@ -1,160 +1,140 @@
 ---
 title: CLI 命令速查
-description: 1Person CLI 的所有顶级命令一页概览。完整用法查 `1person <命令> --help`。
+description: 1Person CLI 当前带的全部命令，附每条命令的 flag 说明。
 ---
 
 import { Callout } from "fumadocs-ui/components/callout";
 
-1Person CLI 把 Web UI 能做的事几乎全部搬到了命令行上（创建 [issue](/issues)、分配 [智能体](/agents)、启动 [守护进程](/daemon-runtimes) 等等）。这一页把所有顶级命令列出来，每条配一句用途。完整 flag 和示例用 `1person <命令> --help` 查。
-
-## 认证入口
-
-第一次用 CLI 时先登录，拿一个**个人访问令牌（Personal Access Token，PAT）**：
-
-```bash
-1person login
-```
-
-浏览器会自动打开，你在 Web 端同意后，CLI 把 PAT（`1p_` 前缀）保存到 `~/.config/1person/config.json`。此后所有命令都会自动用这个 PAT 认证。
-
-<Callout type="tip">
-CI / 无浏览器环境跳过浏览器流程：先在 Web 端 **Settings → Personal Access Tokens** 创建一个 PAT，然后 `1person login --token <1p_...>` 直接填入。
-</Callout>
-
-Token 类型的详细区分见 [认证与令牌](/auth-tokens)。
-
-## 认证与初始化
-
-| 命令 | 用途 |
-|---|---|
-| `1person login` | 登录并保存 PAT |
-| `1person auth status` | 查看当前登录状态、用户、工作区 |
-| `1person auth logout` | 清除本地 PAT |
-| `1person setup cloud` | 1Person Cloud 一键初始化（登录 + 装 daemon） |
-| `1person setup self-host` | 自部署后端的一键初始化 |
-
-## 工作区和成员
-
-| 命令 | 用途 |
-|---|---|
-| `1person workspace list` | 列出你有权访问的所有工作区 |
-| `1person workspace get <slug>` | 查看一个工作区的详情 |
-| `1person workspace member list` | 列出当前工作区的成员 |
-| `1person workspace update <id> --name "..." [--description "..."] [--context "..."] [--issue-prefix "..."]` | 修改 workspace 元数据（admin/owner 权限）。长文本可用 `--description-stdin` / `--context-stdin`。 |
-
-## Issue 和 Project
+1Person CLI 就是 `1p` 这个二进制文件。它只覆盖产品里必须在你自己机器上跑的那部分：认证、本地守护进程，以及对工作区、智能体和 issue 的只读列表。其余操作都在 Web 端完成。
 
 <Callout type="info">
-`list` 类命令（`1person issue list`、`autopilot list`、`project list` 等）表格里默认显示**可直接复制**的短 ID：issue 是 key（如 `MUL-123`），其余资源是 UUID 短前缀。下面表格里的 `<id>` 同时接受短 ID 和完整 UUID，所以典型用法是 `1person issue list` → 复制 key → `1person issue get MUL-123`。需要完整 UUID 时给 `list` 加 `--full-id`。
+CLI 还在重建中。下面这份清单是当前构建实际带的命令：10 条，全部扁平，目前还没有嵌套子命令。完整的产品界面仍然在 Web 端。
 </Callout>
 
-| 命令 | 用途 |
-|---|---|
-| `1person issue list` | 列出 issue（默认显示可复制的 issue key） |
-| `1person issue get <id>` | 查看单条 issue（接受 issue key 或 UUID） |
-| `1person issue create --title "..."` | 创建新 issue |
-| `1person issue update <id> ...` | 修改 issue（状态、优先级、分配人等） |
-| `1person issue assign <id> --agent <slug>` | 分配给智能体（立即触发任务） |
-| `1person issue status <id> --set <status>` | 快捷改状态 |
-| `1person issue search <query>` | 关键字搜索 |
-| `1person issue runs <id>` | 查看 issue 上智能体跑过的任务 |
-| `1person issue rerun <id>` | 给该 issue 当前的智能体分配人重新创建一条任务 |
-| `1person issue comment <id> ...` | 嵌套：看 / 发评论 |
-| `1person issue subscriber <id> ...` | 嵌套：订阅 / 取消订阅 |
-| `1person project list/get/create/update/delete/status` | Project CRUD |
+## 拿到 CLI
 
-## 智能体和 Skill
-
-| 命令 | 用途 |
-|---|---|
-| `1person agent list` | 列出工作区的智能体 |
-| `1person agent get <slug>` | 查看智能体配置 |
-| `1person agent create ...` | 创建智能体 |
-| `1person agent update <slug> ...` | 修改智能体 |
-| `1person agent archive <slug>` | 归档 |
-| `1person agent restore <slug>` | 恢复归档的智能体 |
-| `1person agent tasks <slug>` | 查看智能体的任务历史 |
-| `1person agent skills ...` | 嵌套：挂载 / 卸载 Skill |
-| `1person skill list/get/create/update/delete` | Skill CRUD |
-| `1person skill import ...` | 从 GitHub / ClawHub / 本机导入 Skill |
-| `1person skill files ...` | 嵌套：管理 Skill 的文件 |
-
-### Skill 导入冲突
-
-`1person skill import --url <url>` 默认等同于 `--on-conflict fail`。如果工作区里已经有同名 Skill，命令会返回结构化 `conflict` 结果并退出，不会修改工作区。
-
-如果你是已有 Skill 的 creator，并且想用新导入内容覆盖它，同时保留原 Skill 的 ID 和 agent 绑定，用 `--on-conflict overwrite`。如果想保留已有 Skill、另存一份，用 `--on-conflict rename`，系统会自动加 `-2` 这类后缀。如果只是批量导入时遇到同名项就跳过，用 `--on-conflict skip`。
+目前还没有发布 `1p` 二进制文件，从仓库源码构建：
 
 ```bash
-1person skill import --url https://skills.sh/acme/repo/review-helper
-1person skill import --url https://skills.sh/acme/repo/review-helper --on-conflict overwrite
-1person skill import --url https://skills.sh/acme/repo/review-helper --on-conflict rename
-1person skill import --url https://skills.sh/acme/repo/review-helper --on-conflict skip
+git clone https://github.com/chy3xyz/1person.git
+cd 1person/backend/zserver
+zig build
 ```
 
-## 小队
-
-| 命令 | 用途 |
-|---|---|
-| `1person squad list` | 列出工作区里的小队 |
-| `1person squad get <id>` | 查看一个小队 |
-| `1person squad create --name "..." --leader <agent>` | 创建小队（owner / admin）|
-| `1person squad update <id> ...` | 修改名字、描述、instructions、队长、头像 |
-| `1person squad delete <id>` | 归档（软删除）—— 同时把分配给小队的 issue 转给队长 |
-| `1person squad member list/add/remove/set-role <squad-id>` | 管理小队成员并原地更新 role |
-| `1person squad activity <issue-id> <action\|no_action\|failed> --reason "..."` | 队长智能体每轮结束时调用，记录 evaluation |
-
-完整模型见 [小队](/squads)。
-
-## Autopilots
-
-| 命令 | 用途 |
-|---|---|
-| `1person autopilot list` | 列出工作区所有 autopilot |
-| `1person autopilot get <id>` | 查看单个 autopilot |
-| `1person autopilot create ...` | 创建 autopilot |
-| `1person autopilot update <id> ...` | 修改 |
-| `1person autopilot delete <id>` | 删除 |
-| `1person autopilot runs <id>` | 查看运行历史 |
-| `1person autopilot trigger <id>` | 手动触发一次 |
-
-## 守护进程和运行时
-
-| 命令 | 用途 |
-|---|---|
-| `1person daemon start` | 启动 daemon（默认后台；加 `--foreground` 前台跑）|
-| `1person daemon stop` | 停止 daemon |
-| `1person daemon restart` | 重启 daemon |
-| `1person daemon status` | 查看 daemon 是否在线 + 并发情况 |
-| `1person daemon logs` | 查看 daemon 日志 |
-| `1person runtime list` | 列出当前工作区的 runtime |
-| `1person runtime usage` | 查看资源使用情况 |
-| `1person runtime activity` | 近期活动记录 |
-| `1person runtime update <id> ...` | 更新 runtime 配置 |
-
-## 杂项
-
-| 命令 | 用途 |
-|---|---|
-| `1person repo checkout <url>` | 把 repo 拉到本地以供智能体使用 |
-| `1person config` | 查看 / 修改 CLI 本地配置 |
-| `1person version` | 显示 CLI 版本 |
-| `1person update` | 升级 CLI 到最新版 |
-| `1person attachment download <id>` | 下载 issue / 评论的附件 |
-
-## 查完整 flag
-
-每条命令都支持 `--help`：
+构建需要 Zig 0.17.1；`zfinal` 和 `zcli` 两个依赖会按 build.zig.zon 里钉住的版本自动拉取。二进制文件落在 `backend/zserver/zig-out/bin/1p` —— 把这个目录加进 `PATH`，或者直接按路径调用：
 
 ```bash
-1person issue create --help
-1person agent update --help
+backend/zserver/zig-out/bin/1p --help
 ```
 
-v2 会给每条命令一个独立的详细 reference 页。
+## 命令一览
+
+| 命令 | 用途 |
+|---|---|
+| `1p login` | 用邮箱验证码登录并保存会话令牌 |
+| `1p pair` | 签发绑定到工作区的守护进程令牌并保存 |
+| `1p daemon` | 运行本地守护进程的主循环 |
+| `1p workspaces` | 列出你可访问的工作区 |
+| `1p agents` | 列出某个工作区的智能体 |
+| `1p agent` | 把智能体绑定到一个本地工作目录 |
+| `1p issues` | 列出某个工作区的 issue |
+| `1p config` | 显示最终生效的配置文件 |
+| `1p update` | 下载并替换 `1p` 二进制文件 |
+| `1p version` | 打印版本号 |
+
+## 登录
+
+`1p login` 让你输入邮箱地址，以及服务端发到这个邮箱的验证码：
+
+```bash
+1p login --email you@example.com
+```
+
+验证码由服务端邮件发出；不在命令行里传的时候，CLI 会提示你输入。无头环境里可以直接传：
+
+```bash
+1p login --email you@example.com --code 123456
+```
+
+两个 flag 都是可选的 —— 直接跑 `1p login`，缺什么 CLI 就问什么。`--server_url` 把 CLI 指向 `http://localhost:8080` 以外的后端，`--path` 覆盖配置文件的位置。
+
+会话令牌以 0600 权限写进 `~/.config/1person/config.json`，和服务器地址、守护进程令牌放在一起。
+
+令牌类型的区别见 [认证与令牌](/auth-tokens)。
+
+## 守护进程
+
+守护进程跑在你自己的机器上，领取服务端派给它的任务。它在前台运行：
+
+```bash
+1p daemon --runtime_id <runtime-uuid>
+```
+
+跑起来之前需要一枚守护进程令牌 —— 它绑定到单个工作区，且只能由守护进程使用。`1p pair` 负责签发：
+
+```bash
+1p pair --workspace_id <workspace-uuid>
+```
+
+令牌按工作区存在配置文件里。`1p daemon` 会自己去找：`--workspace_id` 指定用哪一枚已保存的令牌，`--token` 则完全覆盖它。
+
+| Flag | 用途 |
+|---|---|
+| `--runtime_id` | 这个守护进程服务的运行时（必填） |
+| `--workspace_id` | 用哪一枚已保存的守护进程令牌 |
+| `--token` | 用这枚守护进程令牌，忽略已保存的 |
+| `--path` | 配置文件路径 |
+| `--heartbeat_ms` | 心跳间隔（默认 30000） |
+| `--claim_ms` | 领取任务的轮询间隔（默认 15000） |
+
+守护进程会先向服务端注册自己，上报这台机器能跑哪个本地 agent CLI，然后通过 WebSocket 发心跳、领任务。按 Ctrl-C 停止。
+
+## 列出你手上的东西
+
+三个只读列表命令，都要求已登录的会话：
+
+```bash
+1p workspaces
+1p agents --workspace_id <workspace-uuid>
+1p issues --workspace_id <workspace-uuid>
+```
+
+`1p workspaces` 不需要指定工作区；另外两个需要 `--workspace_id`，不给就会直接报错。输出是每行一个 `id<TAB>name`，没有内容时输出 `(no items)`。
+
+## 把智能体绑定到一个目录
+
+`1p agent` 是唯一会改动东西的命令。它把智能体绑定到它工作的 git 仓库：
+
+```bash
+1p agent --agent_id <agent-uuid> --workspace_id <workspace-uuid> --local_path /path/to/repo
+```
+
+`--local_path` 必须是绝对路径 —— 它指的是跑守护进程那台机器上的目录，不是你敲这条命令的机器。`--clear` 解除绑定，把智能体恢复成只回答问题。
+
+## 让 CLI 保持最新
+
+`1p update` 下载最新发行版，核对 checksum，然后替换二进制文件：
+
+```bash
+1p update
+```
+
+`--from` 指向别的发行版基址，`--target` 指向别的二进制路径。
+
+<Callout type="info">
+目前还没有发布任何 `1p` 发行版，所以 `1p update` 今天没东西可下载。改为从源码重新构建。
+</Callout>
+
+## 查看完整 flag 列表
+
+`1p --help` 打印命令列表。子命令自己的 `--help` 目前打印的还是同一份列表，而不是该子命令的 flag —— CLI 框架还渲染不了子命令帮助。
+
+```bash
+1p --help
+```
 
 ## 下一步
 
-- [认证与令牌](/auth-tokens) —— PAT / JWT / Daemon Token 的区别
-- [守护进程与运行时](/daemon-runtimes) —— `daemon` 命令背后的工作机制
-- [创建和配置智能体](/agents-create) —— `1person agent create` 的完整选项
+- [认证与令牌](/auth-tokens) —— PAT / JWT / 守护进程令牌的区别
+- [守护进程与运行时](/daemon-runtimes) —— 守护进程内部的工作机制
+- [创建和配置智能体](/agents-create) —— Web 端配置智能体的完整字段
