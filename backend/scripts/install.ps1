@@ -484,8 +484,10 @@ function Start-DefaultInstall {
     Write-Host ""
     Write-Host "  Next: configure your environment"
     Write-Host ""
-    Write-Host "     1person setup               " -NoNewline; Write-Host "# Connect to 1Person Cloud (1person.xyz)" -ForegroundColor DarkGray
-    Write-Host "     1person setup self-host      " -NoNewline; Write-Host "# Connect to a self-hosted server" -ForegroundColor DarkGray
+    Write-Host "     1person login               " -NoNewline; Write-Host "# Authenticate with your email" -ForegroundColor DarkGray
+    Write-Host "     1person login --server_url  " -NoNewline; Write-Host "# Connect to a self-hosted server" -ForegroundColor DarkGray
+    Write-Host "     1person pair                " -NoNewline; Write-Host "# Mint a daemon token for a workspace" -ForegroundColor DarkGray
+    Write-Host "     1person daemon              " -NoNewline; Write-Host "# Start the worker loop (foreground)" -ForegroundColor DarkGray
     Write-Host ""
     Write-Host "  Self-hosting? Install the server first:"
     Write-Host '     $env:ONEPERSON_MODE="with-server"; irm https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.ps1 | iex'
@@ -518,7 +520,9 @@ function Start-LocalInstall {
     Write-Host ""
     Write-Host "  Next: configure your CLI to connect"
     Write-Host ""
-    Write-Host "     1person setup self-host  " -NoNewline; Write-Host "# Configure + authenticate + start daemon" -ForegroundColor DarkGray
+    Write-Host "     1person login  " -NoNewline; Write-Host "# Authenticate with your email" -ForegroundColor DarkGray
+    Write-Host "     1person pair   " -NoNewline; Write-Host "# Mint a daemon token for a workspace" -ForegroundColor DarkGray
+    Write-Host "     1person daemon " -NoNewline; Write-Host "# Start the worker loop (foreground)" -ForegroundColor DarkGray
     Write-Host ""
     Write-Host "  Login: configure RESEND_API_KEY in .env for email codes,"
     Write-Host "  or read the generated code from backend logs when Resend is unset."
@@ -549,10 +553,9 @@ function Start-Stop {
     }
 
     if (Test-CommandExists "1person") {
-        try {
-            1person daemon stop 2>$null
-            Write-Ok "Daemon stopped"
-        } catch {}
+        # The daemon runs in the foreground and stops on Ctrl-C — there is
+        # no `daemon stop` subcommand to call from here.
+        Write-Warn "The daemon runs in the foreground; stop it with Ctrl-C in its terminal."
     }
 
     Write-Host ""

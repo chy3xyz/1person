@@ -7,7 +7,8 @@
 # Install CLI + provision self-host server:
 #   curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.sh | bash -s -- --with-server
 #
-# After installation, run `1person setup` to configure your environment.
+# After installation, log in with `1person login`, mint a daemon token
+# with `1person pair --workspace_id <id>`, and run `1person daemon`.
 #
 set -euo pipefail
 
@@ -444,6 +445,8 @@ run_default() {
   printf "\n"
   printf "     ${CYAN}1person login${RESET}                 # Authenticate (local or cloud server)\n"
   printf "     ${CYAN}1person login --server_url ...${RESET}   # Connect to a self-hosted server\n"
+  printf "     ${CYAN}1person pair --workspace_id ...${RESET}   # Mint a daemon token for a workspace\n"
+  printf "     ${CYAN}1person daemon --runtime_id ...${RESET}   # Start the worker loop (foreground)\n"
   printf "\n"
   printf "  ${BOLD}Self-hosting?${RESET} Install the server first:\n"
   printf "     curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.sh | bash -s -- --with-server\n"
@@ -478,7 +481,9 @@ run_with_server() {
   printf "\n"
   printf "  ${BOLD}Next: configure your CLI to connect${RESET}\n"
   printf "\n"
-  printf "     ${CYAN}1person daemon${RESET}             # Start the local worker daemon\n"
+  printf "     ${CYAN}1person login${RESET}             # Authenticate with your email\n"
+  printf "     ${CYAN}1person pair${RESET}              # Mint a daemon token for a workspace\n"
+  printf "     ${CYAN}1person daemon${RESET}             # Start the worker loop (foreground)\n"
   printf "\n"
   printf "  ${BOLD}Login:${RESET} configure ${CYAN}RESEND_API_KEY${RESET} in .env for email codes,\n"
   printf "  or read the generated code from backend logs when Resend is unset.\n"
@@ -508,7 +513,9 @@ run_stop() {
   fi
 
   if command_exists 1person; then
-    1person daemon stop 2>/dev/null && ok "Daemon stopped" || true
+    # The daemon runs in the foreground and stops on Ctrl-C — there is no
+    # `daemon stop` subcommand to call from here.
+    warn "The daemon runs in the foreground; stop it with Ctrl-C in its terminal."
   fi
 
   printf "\n"
@@ -541,7 +548,7 @@ main() {
         echo "  ONEPERSON_SELFHOST_REF  Git ref to check out for self-host assets"
         echo "                        (default: latest release tag, falling back to main)"
         echo ""
-        echo "After installation, run '1person setup' to configure your environment."
+        echo "After installation, run '1person login' to authenticate."
         exit 0
         ;;
       *) warn "Unknown option: $1" ;;
