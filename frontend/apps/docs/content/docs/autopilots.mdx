@@ -49,7 +49,7 @@ Autopilots can also fire on inbound HTTP webhooks. Add a **Webhook** trigger
 on the autopilot detail page; 1Person generates a unique URL of the shape:
 
 ```
-https://<your-multica-host>/api/webhooks/autopilots/awt_…
+https://<your-1person-host>/api/webhooks/autopilots/awt_…
 ```
 
 POST any JSON to that URL — 1Person records a run with `source = webhook`,
@@ -247,7 +247,7 @@ Non-2xx responses cover real failures:
 
 ### Self-hosted: configure your public URL
 
-When `ONEPERSON_PUBLIC_URL` is set on the server (e.g. `https://multica.example.com`),
+When `ONEPERSON_PUBLIC_URL` is set on the server (e.g. `https://1person.example.com`),
 the trigger response includes an absolute `webhook_url` and the UI shows a
 ready-to-copy URL. Without it, the UI composes the URL from the client's
 API origin — which is fine for desktop and same-origin web, but not for

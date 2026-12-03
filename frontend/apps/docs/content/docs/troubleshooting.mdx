@@ -80,7 +80,7 @@ On the server side (self-host), grep for `"no_tasks"` / `"no_capacity"` to see t
 
 **How to fix**:
 
-- Wrong origin → set `FRONTEND_ORIGIN=https://multica.yourdomain.com` in the server's `.env` (or comma-separated `CORS_ALLOWED_ORIGINS`) and restart the server
+- Wrong origin → set `FRONTEND_ORIGIN=https://1person.yourdomain.com` in the server's `.env` (or comma-separated `CORS_ALLOWED_ORIGINS`) and restart the server
 - Protocol mismatch → make sure `FRONTEND_ORIGIN`'s protocol matches the frontend's
 - Reverse proxy → in Nginx, add `proxy_http_version 1.1; proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`
 - Cookie expired → refresh the page and sign in again
@@ -242,7 +242,7 @@ Since MUL-2957 the migrate command runs an idempotent monthly-slice backfill (un
      ./backfill_task_usage_hourly --sleep-between-slices=2s
 
    # Kubernetes
-   kubectl -n 1person exec deploy/multica-backend -- \
+   kubectl -n 1person exec deploy/1person-backend -- \
      ./backfill_task_usage_hourly --sleep-between-slices=2s
    ```
 

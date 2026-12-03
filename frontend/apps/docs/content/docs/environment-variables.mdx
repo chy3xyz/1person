@@ -15,7 +15,7 @@ These are the core variables you must think about before deploying — some have
 |---|---|---|
 | `DATABASE_URL` | `postgres://1person:1person@localhost:5432/1person?sslmode=disable` | **Yes** |
 | `PORT` | `8080` | No (unless you change the port) |
-| `JWT_SECRET` | `multica-dev-secret-change-in-production` | **Yes** (the default is unsafe) |
+| `JWT_SECRET` | `change-me-in-production` | **Yes** (the default is unsafe) |
 | `APP_ENV` | empty | **Yes** (must be `production`) |
 | `FRONTEND_ORIGIN` | empty | **Yes** (self-host must set its own domain) |
 | `ONEPERSON_DEV_VERIFICATION_CODE` | empty | No (must stay empty in production) |
@@ -234,4 +234,4 @@ By default, the server reports to 1Person's official PostHog instance. To opt ou
 - [Sign-in and signup configuration](/auth-setup) — how to actually configure the auth-related variables above and where the traps are
 - [GitHub integration](/github-integration) — how to set up the GitHub App that backs `GITHUB_APP_SLUG` / `GITHUB_WEBHOOK_SECRET`
 - [Troubleshooting](/troubleshooting) — symptoms and fixes for common misconfigurations
-- [Daemon and runtimes](/daemon-runtimes) — what the `ONEPERSON_DAEMON_*` parameters actually do
+- [Daemon and runtimes](/daemon-runtimes) — what the daemon does with the settings above

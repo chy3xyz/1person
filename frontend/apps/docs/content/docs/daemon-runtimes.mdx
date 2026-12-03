@@ -83,12 +83,12 @@ Missing is not permanent — as soon as the daemon sends another heartbeat it re
 
 ## How many tasks can run in parallel
 
-1Person enforces concurrency limits at two layers:
+Two limits decide how much work runs at once:
 
-- **Daemon layer**: **20 concurrent tasks** by default (tunable via env var `ONEPERSON_DAEMON_MAX_CONCURRENT_TASKS`)
-- **Agent layer**: **6 concurrent tasks per agent** by default (configured per-agent)
+- **Agent layer**: **6 concurrent tasks per agent** by default (configured per-agent in the **Agents** page)
+- **Daemon layer**: the daemon itself is single-threaded — it claims one task at a time and runs it to completion before claiming the next
 
-The tighter of the two wins. If your daemon is already running 20 tasks, new tasks wait even if an agent still has headroom.
+The tighter of the two wins. If your daemon is already busy with a task, new tasks wait even if an agent still has headroom.
 
 If you see tasks stuck in `queued` without moving to `dispatched`, one of these two limits is usually saturated.
 
@@ -100,7 +100,7 @@ Even if this step fails due to a network issue, there's a server-side scan **eve
 
 ## Troubleshooting agents that aren't working
 
-When you hit a "my agent isn't working" problem, run this three-step checklist first:
+When you hit a "my agent isn't working" problem, run this two-step checklist first:
 
 1. Open the **Runtimes** page in the 1Person UI — confirm your runtime shows "online"
 2. Read the daemon's terminal output — it logs to stdout, so errors are right there

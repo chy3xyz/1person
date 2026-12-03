@@ -79,7 +79,7 @@ The folder picker lives in the **Desktop app** only — the web app has no way t
 
 On Desktop the button stays visible but is **disabled with a hint** when the daemon on this machine is offline, or when the project already has a `local_directory` bound to this daemon — so you can see *why* it's unavailable. (On the web app the button is hidden outright, since there's no folder picker available there at all.) To bind another machine's directory, install Desktop on that machine and add the resource from there.
 
-Resources are attached from the **Desktop app** — the local-directory picker lives there, because a `local_directory` resource has to be pinned to the `daemon_id` of the app that runs the daemon, and only that app knows it. The CLI has no project commands; over the API the shape is `resource_type` plus a `resource_ref` object (`{ url }` for `github_repo`, `{ local_path, daemon_id }` for `local_directory`).
+Resources are attached from the **Desktop app** — the local-directory picker lives there, because a `local_directory` resource has to be pinned to the `daemon_id` of the app that runs the daemon, and only that app knows it. The CLI has no project commands; over the API, a resource is created and updated through the project's resource endpoints.
 
 ### Path rules
 
@@ -198,12 +198,13 @@ Resource fetch is **best-effort**. If the API call fails, the project section is
 
 The whole point of the abstraction is that new types are cheap. The full path:
 
-1. **Server validator** (`server/internal/handler/project_resource.go`) — add a case in `validateAndNormalizeResourceRef` that parses and normalizes the new payload.
-2. **Daemon meta-skill formatter** (`server/internal/daemon/execenv/runtime_config.go`) — add a case in `formatProjectResource` so the agent prompt renders the new type as a readable bullet.
-3. **TypeScript types** (`packages/core/types/project.ts`) — extend `ProjectResourceType` and add the payload interface.
-4. **UI renderer** (`packages/views/projects/components/project-resources-section.tsx`) — add a case in `ResourceRow` for the new type.
+The server stores a resource as a type plus a payload and does not validate the payload against a per-type schema, so a new type needs no migration and no new endpoint. What it does need:
 
-There is **no schema migration**, no new sqlc query, no new endpoint, **and no CLI change** — the CLI's generic `--ref '<json>'` flag accepts any payload the validator understands, so day-one support for a new type is purely the four steps above. (You may *optionally* add a per-type CLI shortcut later; not required.)
+1. **Server** (`backend/zserver/src/modules/project/service.zig`) — accept and normalise the new payload.
+2. **Frontend types** (`frontend/packages/core/types/project.ts`) — extend `ProjectResourceType` and add the payload interface.
+3. **UI renderer** (`frontend/packages/views/projects/components/project-resources-section.tsx`) — add a case in `ResourceRow` for the new type.
+
+The daemon-side half — rendering the resources into the agent's prompt and writing `.1person/project/resources.json` — is not implemented in the Zig backend yet.
 
 The same `project_resource` table and the same three CRUD calls handle every type.
 

@@ -112,7 +112,7 @@ Optional. Without it, only email + verification code is available; with it, the 
 2. Set the **Authorized redirect URIs** to your 1Person frontend address plus `/auth/callback`, for example:
 
     ```text
-    https://multica.yourdomain.com/auth/callback
+    https://1person.yourdomain.com/auth/callback
     ```
 
 3. Once you have the client ID and client secret, set three environment variables:
@@ -120,7 +120,7 @@ Optional. Without it, only email + verification code is available; with it, the 
     ```bash
     GOOGLE_CLIENT_ID=xxxxx.apps.googleusercontent.com
     GOOGLE_CLIENT_SECRET=GOCSPX-xxxxxxxxxxxxxxx
-    GOOGLE_REDIRECT_URI=https://multica.yourdomain.com/auth/callback
+    GOOGLE_REDIRECT_URI=https://1person.yourdomain.com/auth/callback
     ```
 
 4. Restart the server.
