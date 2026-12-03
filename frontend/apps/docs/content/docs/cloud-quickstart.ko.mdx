@@ -15,64 +15,60 @@ import { Callout } from "fumadocs-ui/components/callout";
 
 가입 후에는 (계정 이름으로 생성된) 기본 워크스페이스에 자동으로 배치됩니다. 나중에 이름을 변경하거나 새 워크스페이스를 만들 수 있습니다.
 
-## 2. 1Person CLI 설치하기
+## 2. 1Person CLI 빌드하기
 
-**macOS / Linux (Homebrew 권장)**:
-
-```bash
-brew install chy3xyz/tap/1person
-```
-
-**macOS / Linux (Homebrew 없이)**:
+아직 출간된 `1p` 바이너리는 없습니다 — 저장소를 체크아웃해 직접 빌드하세요(Zig 0.17.1):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.sh | bash
+git clone https://github.com/chy3xyz/1person.git
+cd 1person/backend/zserver
+zig build
 ```
 
-**Windows (PowerShell)**:
+바이너리는 `backend/zserver/zig-out/bin/1p`에 생깁니다. 이 디렉터리를 `PATH`에 넣거나, 그 자리에 있는 그대로 호출하세요.
 
-```powershell
-irm https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.ps1 | iex
-```
-
-설치를 확인하세요:
+빌드를 확인하세요:
 
 ```bash
-1person version
+backend/zserver/zig-out/bin/1p version
 ```
 
 ## 3. 로그인 + 데몬 시작하기
 
-명령어 하나로 로그인과 데몬 시작을 처리합니다:
+이메일 주소와 서버가 보내는 인증 코드로 로그인하세요:
 
 ```bash
-1person setup
+1p login --email you@example.com
 ```
 
-`1person setup`은 다음을 수행합니다:
+`--code`를 넘기지 않으면 CLI가 코드를 물어봅니다. 세션 토큰은 `~/.config/1person/config.json`에 저장됩니다.
 
-1. CLI가 1Person Cloud에 연결하도록 구성합니다
-2. 로그인을 위해 브라우저를 엽니다(웹과 동일한 이메일 인증 코드 / Google OAuth)
-3. 생성된 PAT를 `~/.config/1person/config.json`에 저장합니다
-4. **데몬을 자동으로 시작합니다** — 15초마다 작업을 폴링하고 30초마다 하트비트를 전송하기 시작합니다
+다음으로 워크스페이스를 찾아 데몬 토큰을 발급받으세요:
+
+```bash
+1p workspaces                                # id<TAB>name, 한 줄에 워크스페이스 하나
+1p pair --workspace_id <workspace-uuid>      # 데몬 토큰을 발급받아 저장
+```
+
+마지막으로 데몬을 실행하세요. 데몬은 서버가 이미 알고 있는 런타임의 id가 필요합니다 — 웹 앱의 **런타임** 페이지에서 런타임을 만들고 id를 복사하세요:
+
+```bash
+1p daemon --runtime_id <runtime-uuid>
+```
+
+`1p daemon`은 포그라운드로 실행되며 Ctrl-C로 멈춥니다. 15초마다 작업을 폴링하고 30초마다 하트비트를 보냅니다.
 
 <Callout type="info">
-**데스크톱 앱을 사용 중이신가요?** 데스크톱 앱은 실행 시 **데몬을 자동으로 시작합니다** — `1person setup`을 직접 실행할 필요가 없습니다. [데스크톱 앱](/desktop-app)을 참고하세요.
+**데스크톱 앱을 사용 중이신가요?** 데스크톱 앱은 실행 시 **데몬을 자동으로 시작합니다** — `1p daemon`을 직접 실행할 필요가 없습니다. [데스크톱 앱](/desktop-app)을 참고하세요.
 </Callout>
 
-데몬이 실행 중인지 확인하세요:
-
-```bash
-1person daemon status
-```
-
-`online`은 서버에 등록되었음을 의미합니다.
+웹 앱의 **런타임** 페이지를 열어 데몬이 실행 중인지 확인하세요 — `online` 상태인 런타임은 서버에 등록된 상태입니다.
 
 ## 4. 런타임이 온라인인지 확인하기
 
 웹 UI에서 **설정 → 런타임**으로 이동하세요. 방금 시작한 데몬이 하나 이상의 활성 런타임으로 표시되어야 합니다 — 로컬에 설치된 AI 코딩 도구당 하나씩입니다.
 
-오프라인으로 표시되더라도 당황하지 마세요 — [문제 해결 → 데몬이 서버에 연결할 수 없음](/troubleshooting#daemon-cant-connect-to-the-server)을 참고하세요.
+오프라인으로 표시되더라도 당황하지 마세요 — [문제 해결 → 데몬이 서버에 연결할 수 없음](/troubleshooting#데몬이-서버에-연결되지-않음)을 참고하세요.
 
 ## 5. 에이전트 생성하기
 
@@ -87,19 +83,7 @@ irm https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.ps1 |
 
 ## 6. 첫 작업 할당하기
 
-웹 UI에서 이슈를 만들거나, CLI에서 만드세요:
-
-```bash
-1person issue create --title "Add an ASCII architecture diagram to the README"
-```
-
-방금 만든 에이전트에게 이슈를 할당하세요 — 웹 UI에서 아바타를 클릭하거나, CLI를 사용하세요:
-
-```bash
-1person issue assign MUL-1 --to my-agent-name
-```
-
-`--to`는 에이전트 또는 멤버의 **이름**을 받습니다. 부분 문자열 일치도 동작합니다 — 에이전트 이름이 `my-code-reviewer`라면 `reviewer`로 해석됩니다. 워크스페이스에 이름이 겹치는 경우, 대신 `--to-id <uuid>`(`--to`와 상호 배타적)를 전달하세요. UUID는 `1person agent list --output json` 또는 `1person workspace member list --output json`으로 조회하세요.
+웹 앱에서 이슈를 만들고, 방금 만든 에이전트에게 할당하세요 — **Assignee** 선택기에서 에이전트의 아바타를 클릭하면 됩니다. CLI는 이슈를 나열할 수만(`1p issues --workspace_id <uuid>`) 만들거나 할당하지는 못합니다.
 
 **다음으로 데몬에서 일어나는 일**:
 

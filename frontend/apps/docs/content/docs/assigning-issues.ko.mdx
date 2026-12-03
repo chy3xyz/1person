@@ -28,20 +28,7 @@ import { Callout } from "fumadocs-ui/components/callout";
 
 ## CLI에서 할당하기
 
-명령줄에서의 동등한 작업입니다.
-
-```bash
-1person issue assign MUL-42 --to alice
-1person issue assign MUL-42 --to-id 5fb87ac7-23b5-4a7a-81fa-ed295a54545d
-```
-
-`--to`는 멤버 사용자 이름 또는 에이전트 이름(퍼지 매칭)을 받습니다. 이름이 겹칠 때 — 예를 들어 에이전트 `J` 옆에 `Cursor - J`가 있을 때 — 대신 `--to-id <uuid>`를 전달하세요. 이때 `1person workspace member list --output json`의 `user_id`(멤버) 또는 `1person agent list --output json`의 `id`(에이전트)를 사용합니다. UUID 매칭은 엄격하고 모호하지 않으므로, 스크립트나 CLI를 구동하는 에이전트에게 적합합니다. `--to`와 `--to-id`는 함께 쓸 수 없습니다.
-
-할당 해제:
-
-```bash
-1person issue assign MUL-42 --unassign
-```
+이슈를 배정하는 CLI 명령어는 없습니다. CLI는 이슈를 나열할 수만(`1p issues --workspace_id <uuid>`) 있고, 모든 쓰기 작업은 웹 앱이나 API로 처리합니다 — 이슈를 열고 **Assignee** 선택기에서 담당자를 고르면 같은 트리거가 발생합니다.
 
 ## 할당 이후에 일어나는 일
 
@@ -67,7 +54,7 @@ import { Callout } from "fumadocs-ui/components/callout";
 **재할당은 이 이슈의 모든 활성 `task`를 취소합니다 — 이전 담당자의 것만이 아닙니다.** 다른 에이전트가 @-멘션 때문에 이 이슈에서 작업 중이라면, 그 `task`도 함께 취소됩니다. 현재로서는 단일 에이전트의 `task`만 따로 취소하는 UI 동작이 없습니다.
 </Callout>
 
-할당 해제(`--unassign` 또는 선택기에서 "none" 선택)는 모든 활성 `task` 항목을 `cancelled`로 표시하며 **새 항목을 대기열에 넣지 않습니다**. 기존 구독은 자동으로 정리되지 않습니다 — 이전 담당자는 구독 목록에 남아 있습니다(다만 여전히 인박스 알림은 받지 않습니다).
+할당 해제(선택기에서 "none" 선택)는 모든 활성 `task` 항목을 `cancelled`로 표시하며 **새 항목을 대기열에 넣지 않습니다**. 기존 구독은 자동으로 정리되지 않습니다 — 이전 담당자는 구독 목록에 남아 있습니다(다만 여전히 인박스 알림은 받지 않습니다).
 
 ## 이슈당 에이전트당 활성 `task`가 하나뿐인 이유
 

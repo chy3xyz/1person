@@ -79,20 +79,7 @@ description: 타입이 지정된 포인터(Git 저장소, 로컬 디렉터리, �
 
 Desktop에서는 이 기기의 데몬이 오프라인이거나, 프로젝트에 이미 이 데몬에 바인딩된 `local_directory`가 있을 때, 버튼은 계속 보이되 **힌트와 함께 비활성화**됩니다 — 그래서 *왜* 사용할 수 없는지 알 수 있습니다. (웹 앱에서는 애초에 폴더 선택기가 전혀 없으므로 버튼이 완전히 숨겨집니다.) 다른 기기의 디렉터리를 바인딩하려면, 그 기기에 Desktop을 설치하고 거기서 리소스를 추가하세요.
 
-CLI에서도 가능합니다(데몬 ID를 직접 제공하기만 하면 웹 전용 환경에서도 동작합니다):
-
-```bash
-1person project resource add <project-id> \
-  --type local_directory \
-  --local-path /Users/me/code/big-game \
-  --daemon-id <daemon-uuid> \
-  --ref-label "main checkout"        # optional
-
-1person project resource update <project-id> <resource-id> \
-  --local-path /Users/me/code/big-game-new
-```
-
-`--daemon-id`는 `1person daemon list`에서 얻을 수 있습니다. CLI는 페이로드를 직접 전달하고 싶을 때를 위한 범용 `--ref '<json>'` 탈출구도 받습니다.
+리소스는 **Desktop 앱**에서 연결합니다 — 로컬 디렉터리 선택기가 거기 있습니다. `local_directory` 리소스는 데몬을 돌리는 앱의 `daemon_id`에 묶여야 하고, 그 앱만 그 id를 알기 때문입니다. CLI에는 프로젝트 명령어가 없습니다. API로는 `resource_type`과 `resource_ref` 객체(`github_repo`는 `{ url }`, `local_directory`는 `{ local_path, daemon_id }`)로 표현합니다.
 
 ### 경로 규칙
 
@@ -155,29 +142,7 @@ CLI에서도 가능합니다(데몬 ID를 직접 제공하기만 하면 웹 전�
 
 **Web** 또는 **Desktop** 앱에서 *새 프로젝트*를 열면, 이제 상태 / 우선순위 / 리드 옆에 **Repos** 알약(pill)이 표시됩니다. 워크스페이스에 바인딩된 저장소를 선택하면(또는 임시 URL을 붙여 넣으면), 프로젝트가 생성되는 순간 그것들이 `github_repo` 리소스로 연결됩니다.
 
-**CLI**에서는:
-
-```bash
-# Create + attach in one shot. The server attaches resources in the same
-# transaction as the project create — invalid resources roll back the whole
-# operation, so you never end up with a project that has half its resources.
-1person project create \
-  --title "Agent UX 2026" \
-  --repo https://github.com/chy3xyz/1person
-
-# Manage resources later
-1person project resource list <project-id>
-1person project resource add  <project-id> --type github_repo --url <url>
-1person project resource remove <project-id> <resource-id>
-
-# Generic escape hatch for any resource_type the server understands —
-# no CLI change needed when a new type ships:
-1person project resource add <project-id> \
-  --type notion_page \
-  --ref '{"page_id":"…","title":"…"}'
-```
-
-`--repo`는 반복할 수 있습니다. 각 값은 별도의 `github_repo` 리소스로 연결됩니다.
+API로는 똑같이, 본문에 `resources` 배열을 담은 `POST /api/projects`가 됩니다. 서버는 프로젝트 생성과 같은 트랜잭션에서 리소스를 연결합니다 — 잘못된 리소스가 있으면 작업 전체가 롤백되므로, 리소스가 절반만 붙은 프로젝트를 남기는 일은 없습니다. 각 항목은 `{ "resource_type": "github_repo", "resource_ref": { "url": "…" } }` 형태이며, 타입을 반복해 여러 저장소를 연결할 수 있습니다. 이후 리소스는 `GET`/`POST /api/projects/{id}/resources`와 `PUT`/`DELETE /api/projects/{id}/resources/{resourceId}`로 관리합니다.
 
 ## 런타임에 에이전트가 보는 것
 
@@ -219,8 +184,8 @@ Project resources (also written to `.1person/project/resources.json`):
 
 - **GitHub repo**: https://github.com/chy3xyz/1person (default branch: `main`)
 
-Resources are pointers — open them only when relevant to the task. For
-`github_repo` resources, use `1person repo checkout <url>` to fetch the code.
+Resources are pointers — open them only when relevant to the task. The daemon fetches
+and syncs `github_repo` resources itself before the agent starts.
 ```
 
 이 텍스트는 의도적으로 최소한입니다. 전체 페이로드는 디스크에 있고, 프롬프트는 에이전트가 프로젝트가 존재한다는 것과 무엇이 연결되었는지를 알도록 방향만 잡아 줍니다.
@@ -231,14 +196,13 @@ Resources are pointers — open them only when relevant to the task. For
 
 ## 새 리소스 타입 추가하기
 
-이 추상화의 핵심은 새 타입이 저렴하다는 것입니다. 전체 경로는:
+서버는 리소스 하나를 "타입 + 페이로드"로 저장하며 타입별로 페이로드를 검증하지 않습니다. 그래서 새 타입을 추가할 때 스키마 마이그레이션도 새 엔드포인트도 필요 없고, 손댈 곳은 세 곳뿐입니다:
 
-1. **서버 검증기**(`server/internal/handler/project_resource.go`) — `validateAndNormalizeResourceRef`에 새 페이로드를 파싱하고 정규화하는 case를 추가합니다.
-2. **데몬 메타 스킬 포매터**(`server/internal/daemon/execenv/runtime_config.go`) — `formatProjectResource`에 case를 추가해, 에이전트 프롬프트가 새 타입을 읽기 좋은 글머리 기호로 렌더링하게 합니다.
-3. **TypeScript 타입**(`packages/core/types/project.ts`) — `ProjectResourceType`를 확장하고 페이로드 인터페이스를 추가합니다.
-4. **UI 렌더러**(`packages/views/projects/components/project-resources-section.tsx`) — `ResourceRow`에 새 타입에 대한 case를 추가합니다.
+1. **서버**(`backend/zserver/src/modules/project/service.zig`) — 새 페이로드를 받아 정규화합니다.
+2. **프런트엔드 타입**(`frontend/packages/core/types/project.ts`) — `ProjectResourceType`를 확장하고 페이로드 인터페이스를 추가합니다.
+3. **UI 렌더러**(`frontend/packages/views/projects/components/project-resources-section.tsx`) — `ResourceRow`에 새 타입에 대한 case를 추가합니다.
 
-**스키마 마이그레이션도, 새 sqlc 쿼리도, 새 엔드포인트도, 그리고 CLI 변경도 없습니다** — CLI의 범용 `--ref '<json>'` 플래그가 검증기가 이해하는 모든 페이로드를 받으므로, 새 타입에 대한 첫날 지원은 순전히 위 네 단계입니다. (나중에 타입별 CLI 단축 명령을 *선택적으로* 추가할 수 있지만, 필수는 아닙니다.)
+데몬 쪽(리소스를 에이전트 프롬프트에 넣고 `.1person/project/resources.json`을 쓰는 부분)은 아직 Zig 백엔드에 구현되지 않았습니다.
 
 같은 `project_resource` 테이블과 같은 세 개의 CRUD 호출이 모든 타입을 처리합니다.
 
@@ -251,12 +215,12 @@ Resources are pointers — open them only when relevant to the task. For
 
 이는 에이전트의 작업 집합을 좁게 유지합니다: 프로젝트가 저장소를 명확히 밝히면 그것이 권위 있는 답입니다. `.1person/project/resources.json`의 구조화된 리소스 목록은 항상 전체 집합을 담으므로, 모든 것을 검사하려는 스킬은 여전히 그렇게 할 수 있습니다.
 
-데몬은 체크아웃 측에서도 이를 반영합니다: 프로젝트 범위의 `github_repo` URL을 가진 작업이 도착하면, 그 URL들은 에이전트가 생성되기 전에 워크스페이스별 허용 목록에 병합되고 *동시에* 로컬 저장소 캐시에 동기화됩니다. 그래서 워크스페이스 수준에서 바인딩되지 않은 프로젝트 저장소 URL도 여전히 `1person repo checkout`의 유효한 인자가 됩니다 — 데몬은 그것을 "구성되지 않음"으로 거부하지 않습니다. 허용 목록 분리는 내부적입니다: 워크스페이스에 바인딩된 URL과 작업 범위의 URL은 별도로 추적되므로, 워크스페이스 저장소 새로 고침이 실행 도중에 프로젝트 URL을 실수로 취소하는 일이 없습니다.
+데몬은 체크아웃 측에서도 이를 반영합니다: 프로젝트 범위의 `github_repo` URL을 가진 작업이 도착하면, 그 URL들은 에이전트가 생성되기 전에 워크스페이스별 허용 목록에 병합되고 *동시에* 로컬 저장소 캐시에 동기화됩니다. 그래서 워크스페이스 수준에서 바인딩되지 않은 프로젝트 저장소 URL도 데몬이 직접 가져와 동기화하는 대상입니다 — 데몬은 그것을 "구성되지 않음"으로 거부하지 않습니다. 허용 목록 분리는 내부적입니다: 워크스페이스에 바인딩된 URL과 작업 범위의 URL은 별도로 추적되므로, 워크스페이스 저장소 새로 고침이 실행 도중에 프로젝트 URL을 실수로 취소하는 일이 없습니다.
 
 ## 여기서 의도적으로 범위에 **포함하지 않은** 것
 
 - **프로젝트 간 공유.** 오늘날 각 리소스는 정확히 하나의 프로젝트에만 존재합니다.
 - **스킬별 리소스 범위 지정.** 모든 리소스는 에이전트 실행의 모든 스킬에 보입니다. 타입 인식 필터링은 후속 작업입니다.
-- **캐싱 / 동기화.** `github_repo`는 그냥 메타데이터입니다 — 체크아웃은 여전히 필요할 때 `1person repo checkout`을 통해 일어납니다. Notion / Google Docs의 캐시된 문서 텍스트는 해당 타입과 함께 제공될 것입니다.
+- **캐싱 / 동기화.** `github_repo`는 그냥 메타데이터입니다 — 데몬이 필요할 때 직접 동기화합니다. Notion / Google Docs의 캐시된 문서 텍스트는 해당 타입과 함께 제공될 것입니다.
 
 이것들은 의도적인 누락입니다 — 첫 번째 컷의 목표는 가장 적은 수의 움직이는 부품으로 이 추상화를 검증하는 것입니다.

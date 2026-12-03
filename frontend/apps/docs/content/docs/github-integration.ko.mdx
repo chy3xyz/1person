@@ -87,7 +87,7 @@ PR을 머지하지 **않고** 닫으면 PR 카드의 상태만 `Closed`로 업�
 | 필드 | 값 |
 |---|---|
 | **GitHub App name** | 알아보기 쉬운 이름, 예: `1Person` 또는 `1Person (staging)`. |
-| **Homepage URL** | 1Person 프론트엔드, 예: `https://multica.example.com`. |
+| **Homepage URL** | 1Person 프론트엔드, 예: `https://1person.example.com`. |
 | **Callback URL** | 비워 두세요 — 1Person는 OAuth 사용자 신원을 사용하지 않습니다. |
 | **Setup URL** | `https://<api-host>/api/github/setup`. **"Redirect on update"를 체크하세요.** |
 | **Webhook → Active** | 활성화. |
@@ -100,7 +100,7 @@ PR을 머지하지 **않고** 닫으면 PR 카드의 상태만 `Closed`로 업�
 
 **Create GitHub App** 후, App 상세 페이지에서 두 가지를 기록해 두세요.
 
-- 상단의 **public link** — 그 꼬리가 slug입니다. `https://github.com/apps/multica-acme` → slug = `multica-acme`.
+- 상단의 **public link** — 그 꼬리가 slug입니다. `https://github.com/apps/1person-acme` → slug = `1person-acme`.
 - 방금 생성한 **webhook secret**(나중에 GitHub에서 다시 읽을 수 없으니 — 지금 저장하세요).
 
 <Callout type="warning">
@@ -112,7 +112,7 @@ PR을 머지하지 **않고** 닫으면 PR 카드의 상태만 `Closed`로 업�
 API 서버에서:
 
 ```dotenv
-GITHUB_APP_SLUG=multica-acme
+GITHUB_APP_SLUG=1person-acme
 GITHUB_WEBHOOK_SECRET=<the webhook secret you generated>
 
 # 선택(권장) — 설치 직후 연결된 계정 이름을 바로 확보합니다.
