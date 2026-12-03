@@ -75,9 +75,13 @@ pub fn purgeExpiredCodes() void {
 }
 
 /// Fetch the most-recent, unexpired, unused code for `email`. Returns
-/// `null` if none exists. The caller is responsible for parsing
-/// `code` (the stored code string) and `expires_at` (ISO timestamp).
-pub fn latestActiveCodeRow(email: []const u8) ?struct { id: []const u8, code: []const u8 } {
+/// The newest verification code row for `email` that is still unused and
+/// unexpired, or `null` if none exists. The caller is responsible for
+/// parsing `code` (the stored code string) and `expires_at` (ISO timestamp).
+///
+/// Both returned strings are allocated with `allocator` and owned by the
+/// caller, which has to free them.
+pub fn latestActiveCodeRow(allocator: std.mem.Allocator, email: []const u8) ?struct { id: []const u8, code: []const u8 } {
     const db = borrowDb() orelse return null;
     defer deps.releaseBack(db);
     var rs = db.queryParams(
@@ -89,8 +93,8 @@ pub fn latestActiveCodeRow(email: []const u8) ?struct { id: []const u8, code: []
     if (rs.rows.items.len == 0) return null;
     // Duplicate the strings: the result set is freed at the end of
     // this function (defer rs.deinit), so returning raw pointers
-    // from the result set would be a use-after-free.
-    const allocator = db.allocator;
+    // from the result set would be a use-after-free. The copies come
+    // from the caller's allocator so that the caller can release them.
     const id = allocator.dupe(u8, rs.rows.items[0].getText(0) orelse return null) catch return null;
     const code = allocator.dupe(u8, rs.rows.items[0].getText(1) orelse return null) catch {
         allocator.free(id);

@@ -85,7 +85,7 @@ pub fn resolveUserId(allocator: std.mem.Allocator, token: []const u8) !?[]const 
         .jwt => {
             const cfg = auth.getConfig() orelse return null;
             const info = auth.validateToken(allocator, cfg, token) catch return null;
-            defer allocator.free(info.email);
+            defer info.deinit(allocator);
             return try allocator.dupe(u8, info.user_id);
         },
         .personal => {

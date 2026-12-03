@@ -190,6 +190,35 @@ const VerifyCodeRequest = struct {
     code: []const u8,
 };
 
+/// Match `code_raw` against the newest active verification code of
+/// `email_lower`.
+///
+/// Returns the id of the matching code row, or `null` when nothing
+/// matches. The id is allocated with `allocator` and owned by the
+/// caller; a `null` result owns nothing.
+///
+/// The lookup hands out two copies of the row — its id and its code —
+/// and this function releases both before it returns: the row's result
+/// set is already gone by then, so the copies have to outlive it, but
+/// nothing outside this function needs them. A wrong code bumps the
+/// row's attempt counter instead of matching.
+pub fn matchActiveCode(
+    allocator: std.mem.Allocator,
+    email_lower: []const u8,
+    code_raw: []const u8,
+    dev_match: bool,
+) !?[]const u8 {
+    const row = model.latestActiveCodeRow(allocator, email_lower) orelse return null;
+    defer allocator.free(row.id);
+    defer allocator.free(row.code);
+
+    if (dev_match or std.mem.eql(u8, code_raw, row.code)) {
+        return try allocator.dupe(u8, row.id);
+    }
+    model.incrementCodeAttempts(row.id);
+    return null;
+}
+
 pub fn verifyCode(ctx: *zfinal.Context) !void {
     const allocator = ctx.allocator;
 
@@ -226,14 +255,8 @@ pub fn verifyCode(ctx: *zfinal.Context) !void {
 
     if (deps.hasPool()) {
         defer if (code_id) |id| allocator.free(id);
-        if (model.latestActiveCodeRow(email_lower)) |row| {
-            if (dev_match or std.mem.eql(u8, code_raw, row.code)) {
-                valid = true;
-                code_id = try allocator.dupe(u8, row.id);
-            } else {
-                model.incrementCodeAttempts(row.id);
-            }
-        }
+        code_id = try matchActiveCode(allocator, email_lower, code_raw, dev_match);
+        valid = code_id != null;
         if (valid) {
             if (code_id) |id| try model.markCodeUsed(id);
         }

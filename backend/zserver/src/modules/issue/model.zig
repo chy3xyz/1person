@@ -35,6 +35,7 @@ const zfinal = @import("zfinal");
 const SqlParam = zfinal.SqlParam;
 const deps = @import("../../deps.zig");
 const common_mem = @import("../../common/mem.zig");
+const sql = @import("../../common/sql.zig");
 const comment_model = @import("../comment/model.zig");
 const attachment = @import("../attachment/service.zig");
 
@@ -1828,6 +1829,7 @@ fn buildIssueFilterClause(
             idx += 1;
             try params.append(allocator, .{ .text = try allocator.dupe(u8, s) });
             const clause = try std.fmt.allocPrint(allocator, " AND i.status = ${d}", .{idx});
+            defer allocator.free(clause);
             try where.appendSlice(allocator, clause);
         }
     }
@@ -1836,6 +1838,7 @@ fn buildIssueFilterClause(
             idx += 1;
             try params.append(allocator, .{ .text = try allocator.dupe(u8, p) });
             const clause = try std.fmt.allocPrint(allocator, " AND i.project_id = ${d}::uuid", .{idx});
+            defer allocator.free(clause);
             try where.appendSlice(allocator, clause);
         }
     }
@@ -1844,6 +1847,7 @@ fn buildIssueFilterClause(
             idx += 1;
             try params.append(allocator, .{ .text = try allocator.dupe(u8, a) });
             const clause = try std.fmt.allocPrint(allocator, " AND i.assignee_id = ${d}::uuid", .{idx});
+            defer allocator.free(clause);
             try where.appendSlice(allocator, clause);
         }
     }
@@ -1865,6 +1869,7 @@ pub fn countIssuesWithFilters(
 
     var params: std.ArrayList(SqlParam) = .empty;
     defer params.deinit(allocator);
+    defer sql.freeSqlParamPayloads(allocator, params.items);
     const where = try buildIssueFilterClause(allocator, &params, workspace_id, state_filter, project_filter, assignee_filter);
     defer allocator.free(where);
 
@@ -1892,6 +1897,7 @@ pub fn listIssuesWithFilters(
 
     var params: std.ArrayList(SqlParam) = .empty;
     defer params.deinit(allocator);
+    defer sql.freeSqlParamPayloads(allocator, params.items);
     const where = try buildIssueFilterClause(allocator, &params, workspace_id, state_filter, project_filter, assignee_filter);
     defer allocator.free(where);
 
@@ -1906,12 +1912,14 @@ pub fn listIssuesWithFilters(
     defer allocator.free(limit_str);
     try params.append(allocator, .{ .text = try allocator.dupe(u8, limit_str) });
     const limit_clause = try std.fmt.allocPrint(allocator, " LIMIT ${d}", .{idx});
+    defer allocator.free(limit_clause);
 
     idx += 1;
     const offset_str = try std.fmt.allocPrint(allocator, "{d}", .{offset});
     defer allocator.free(offset_str);
     try params.append(allocator, .{ .text = try allocator.dupe(u8, offset_str) });
     const offset_clause = try std.fmt.allocPrint(allocator, " OFFSET ${d}", .{idx});
+    defer allocator.free(offset_clause);
 
     const query = try std.fmt.allocPrintSentinel(
         allocator,

@@ -14,6 +14,7 @@ test {
     _ = @import("middleware/ratelimit.zig");
     _ = @import("middleware/workspace.zig");
     _ = @import("auth.zig");
+    _ = @import("auth_test.zig");
     _ = @import("redis.zig");
     _ = @import("util.zig");
     _ = @import("common/response.zig");
@@ -21,9 +22,12 @@ test {
     _ = @import("common/validation.zig");
     _ = @import("common/cli_version.zig");
     _ = @import("common/cli_version_test.zig");
+    _ = @import("common/sql_test.zig");
     _ = @import("modules/auth/handler.zig");
     _ = @import("modules/auth/service.zig");
+    _ = @import("modules/auth/service_test.zig");
     _ = @import("modules/auth/model.zig");
+    _ = @import("modules/auth/model_test.zig");
     _ = @import("modules/auth/routes.zig");
     _ = @import("modules/user/handler.zig");
     _ = @import("modules/user/service.zig");
@@ -43,6 +47,7 @@ test {
     _ = @import("modules/issue/service.zig");
     _ = @import("modules/issue/service_test.zig");
     _ = @import("modules/issue/model.zig");
+    _ = @import("modules/issue/model_test.zig");
     _ = @import("modules/issue/routes.zig");
     _ = @import("modules/autopilot/handler.zig");
     _ = @import("modules/autopilot/service.zig");

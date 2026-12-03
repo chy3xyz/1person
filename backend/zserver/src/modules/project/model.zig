@@ -10,6 +10,7 @@ const zfinal = @import("zfinal");
 const SqlParam = zfinal.SqlParam;
 const deps = @import("../../deps.zig");
 const common_mem = @import("../../common/mem.zig");
+const sql = @import("../../common/sql.zig");
 
 /// Borrow a `*zfinal.DB` from the process-wide pool. Returns `null`
 /// in no-DB mode or when the pool is uninitialised.
@@ -224,7 +225,7 @@ pub fn dbListProjects(
 
     var params: std.ArrayList(SqlParam) = .empty;
     defer {
-        for (params.items) |p| allocator.free(p.text);
+        sql.freeSqlParamPayloads(allocator, params.items);
         params.deinit(allocator);
     }
     try params.append(allocator, .{ .text = try allocator.dupe(u8, workspace_id) });
@@ -238,12 +239,14 @@ pub fn dbListProjects(
         idx += 1;
         try params.append(allocator, .{ .text = try allocator.dupe(u8, s) });
         const clause = try std.fmt.allocPrint(allocator, " AND status = ${d}", .{idx});
+        defer allocator.free(clause);
         try where.appendSlice(allocator, clause);
     }
     if (priority_filter) |p| {
         idx += 1;
         try params.append(allocator, .{ .text = try allocator.dupe(u8, p) });
         const clause = try std.fmt.allocPrint(allocator, " AND priority = ${d}", .{idx});
+        defer allocator.free(clause);
         try where.appendSlice(allocator, clause);
     }
 

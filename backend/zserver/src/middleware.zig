@@ -390,6 +390,9 @@ pub fn authBefore(ctx: *zfinal.Context) !bool {
                 try ctx.renderJson(.{ .@"error" = "invalid_token" });
                 return false;
             };
+            // `setAttr` copies the value, so the token's own strings are
+            // dead once they are stored.
+            defer token_info.deinit(ctx.allocator);
 
             try ctx.setAttr("user_id", token_info.user_id);
             try ctx.setAttr("email", token_info.email);

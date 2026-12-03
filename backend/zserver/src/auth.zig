@@ -53,6 +53,14 @@ const JwtPayload = struct {
 pub const UserToken = struct {
     user_id: []const u8,
     email: []const u8,
+
+    /// Release both strings. They come from the allocator that
+    /// `validateToken` was given, so the caller has to free them with
+    /// that same allocator.
+    pub fn deinit(self: UserToken, allocator: std.mem.Allocator) void {
+        allocator.free(self.user_id);
+        allocator.free(self.email);
+    }
 };
 
 /// Detect the kind of bearer/cookie token.
@@ -87,6 +95,9 @@ pub fn tokenFromCookie(ctx: *zfinal.Context) !?[]const u8 {
 }
 
 /// Validate a JWT access token and return the user id and email.
+///
+/// Both strings are allocated with `allocator`; the caller owns them and
+/// releases them with `UserToken.deinit`.
 pub fn validateToken(allocator: std.mem.Allocator, cfg: *const Config, token: []const u8) Error!UserToken {
     const secret = cfg.jwt_secret;
 
