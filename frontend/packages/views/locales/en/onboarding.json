@@ -119,7 +119,9 @@
     "copy_aria": "Copy",
     "intro": "You'll need an agent runtime on this computer (Claude Code, Codex, Cursor, …) for it to run your agent. Also works on servers and remote dev boxes.",
     "step1_label": "Install the 1Person CLI",
-    "step2_label": "Start the daemon"
+    "step2_label": "Log in",
+    "step3_label": "Mint a daemon token",
+    "step4_label": "Start the daemon"
   },
   "cloud_waitlist": {
     "intro_main": "Cloud runtimes aren't live yet. Leave your email and we'll reach out when they are.",

@@ -119,7 +119,9 @@
     "copy_aria": "复制",
     "intro": "这台电脑上需要装一个 agent 运行时（Claude Code、Codex、Cursor 等）才能运行你的智能体。也支持服务器和远程开发机。",
     "step1_label": "安装 1Person CLI",
-    "step2_label": "启动守护进程"
+    "step2_label": "登录",
+    "step3_label": "签发守护进程令牌",
+    "step4_label": "启动守护进程"
   },
   "cloud_waitlist": {
     "intro_main": "云运行时尚未上线。留下邮箱，上线时通过邮件通知你。",

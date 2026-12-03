@@ -20,6 +20,26 @@ describe("CliInstallInstructions", () => {
       </I18nProvider>,
     );
 
-    expect(screen.getByText("1person setup")).toHaveClass(...ligatureClasses);
+    expect(screen.getByText("1p login --email you@example.com")).toHaveClass(
+      ...ligatureClasses,
+    );
+  });
+
+  it("teaches the commands the CLI actually has", () => {
+    render(
+      <I18nProvider locale="en" resources={TEST_RESOURCES}>
+        <CliInstallInstructions />
+      </I18nProvider>,
+    );
+
+    // The CLI is flat — login, pair and daemon are three separate
+    // commands. There is no `setup` command.
+    expect(
+      screen.getByText("1p pair --workspace_id <workspace-uuid>"),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("1p daemon --runtime_id <runtime-uuid>"),
+    ).toBeTruthy();
+    expect(screen.queryByText("1person setup")).toBeNull();
   });
 });

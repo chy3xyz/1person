@@ -23,6 +23,11 @@ vi.mock("@1person/core/paths", () => ({
   useWorkspaceSlug: () => "workspace-test",
 }));
 
+vi.mock("@1person/core/auth", () => ({
+  useAuthStore: (sel: (s: { user: { email: string } | null }) => unknown) =>
+    sel({ user: { email: "me@example.com" } }),
+}));
+
 const useWSEventMock = vi.fn();
 
 vi.mock("@1person/core/realtime", () => ({
@@ -82,53 +87,60 @@ describe("ConnectRemoteDialog", () => {
     expect(subscribed).not.toContain("daemon:register");
   });
 
-  it("uses cloud setup commands by default", () => {
+  it("teaches the three commands the CLI actually has", () => {
     const { baseElement } = renderDialog();
 
-    expect(baseElement).toHaveTextContent("1person setup");
-    expect(baseElement).not.toHaveTextContent("1person setup self-host");
+    // The CLI is flat: login, pair and daemon are three separate
+    // commands. There is no `setup` command, and no `daemon status` or
+    // `daemon logs` subcommand.
     expect(baseElement).toHaveTextContent(
-      "1person config set server_url https://api.1person.xyz",
+      "1p login --server_url https://api.1person.xyz --email me@example.com",
     );
     expect(baseElement).toHaveTextContent(
-      "1person config set app_url https://1person.xyz",
+      "1p pair --workspace_id <workspace-uuid>",
     );
+    expect(baseElement).toHaveTextContent(
+      "1p daemon --runtime_id <runtime-uuid>",
+    );
+    expect(baseElement).not.toHaveTextContent("1person setup");
+    expect(baseElement).not.toHaveTextContent("1person daemon start");
+    expect(baseElement).not.toHaveTextContent("1person daemon status");
+    expect(baseElement).not.toHaveTextContent("1person daemon logs");
+    expect(baseElement).not.toHaveTextContent("1person config set");
+    expect(baseElement).not.toHaveTextContent("1person login --token");
   });
 
-  it("uses self-host daemon URLs from runtime config", () => {
+  it("uses the self-host server URL from runtime config", () => {
     const { baseElement } = renderDialog({
       daemonServerUrl: "https://api.example.com/",
       daemonAppUrl: "https://app.example.com/",
     });
 
     expect(baseElement).toHaveTextContent(
-      "1person setup self-host --server-url https://api.example.com --app-url https://app.example.com",
+      "1p login --server_url https://api.example.com --email me@example.com",
     );
-    expect(baseElement).toHaveTextContent(
-      "1person config set server_url https://api.example.com",
-    );
-    expect(baseElement).toHaveTextContent(
-      "1person config set app_url https://app.example.com",
-    );
+    // The CLI never stores an app URL, so it must not appear in the
+    // command — the old `config set app_url` line had nothing behind it.
+    expect(baseElement).not.toHaveTextContent("https://app.example.com");
   });
 
-  it("disables font ligatures in setup command code", () => {
+  it("disables font ligatures in the command code", () => {
     const { baseElement } = renderDialog();
 
-    const setupCode = Array.from(baseElement.querySelectorAll("code")).find((node) =>
-      node.textContent?.includes("1person setup"),
+    const code = Array.from(baseElement.querySelectorAll("code")).find((node) =>
+      node.textContent?.includes("1p login"),
     );
 
-    expect(setupCode).toHaveClass(...ligatureClasses);
+    expect(code).toHaveClass(...ligatureClasses);
   });
 
-  it("disables font ligatures in fallback token command code", () => {
+  it("disables font ligatures in the troubleshooting command code", () => {
     const { baseElement } = renderDialog();
 
-    const tokenCode = Array.from(baseElement.querySelectorAll("code")).find((node) =>
-      node.textContent?.includes("1person login --token <YOUR_TOKEN>"),
+    const code = Array.from(baseElement.querySelectorAll("code")).find((node) =>
+      node.textContent?.includes("1p config"),
     );
 
-    expect(tokenCode).toHaveClass(...ligatureClasses);
+    expect(code).toHaveClass(...ligatureClasses);
   });
 });

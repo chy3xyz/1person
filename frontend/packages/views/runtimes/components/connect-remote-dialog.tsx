@@ -8,6 +8,7 @@ import { runtimeKeys } from "@1person/core/runtimes/queries";
 import { useWSEvent } from "@1person/core/realtime";
 import { paths, useWorkspaceSlug } from "@1person/core/paths";
 import { useConfigStore } from "@1person/core/config";
+import { useAuthStore } from "@1person/core/auth";
 import {
   Dialog,
   DialogContent,
@@ -28,31 +29,52 @@ type Step = "instructions" | "success";
 const INSTALL_CMD =
   "curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.sh | bash";
 const CLOUD_SERVER_URL = "https://api.1person.xyz";
-const CLOUD_APP_URL = "https://1person.xyz";
 
 function normalizeCommandURL(url: string | undefined) {
   return url?.trim().replace(/\/+$/, "") ?? "";
 }
 
-function daemonCommands(serverUrl: string | undefined, appUrl: string | undefined) {
+/**
+ * The commands that actually connect a machine, in the order they have to
+ * run.
+ *
+ * The CLI is flat — `login`, `pair` and `daemon` are three separate
+ * commands, not one `setup`:
+ *
+ *   1. `1p login` authenticates with an email verification code and
+ *      stores the session token. `--server_url` points it at a backend
+ *      other than the local default.
+ *   2. `1p pair` mints a daemon token bound to one workspace and stores
+ *      it under that workspace.
+ *   3. `1p daemon` runs the worker loop in the foreground, using the
+ *      stored token. `--runtime_id` names the runtime it services; the
+ *      server creates that runtime row when the daemon registers.
+ *
+ * The app URL plays no part in any of this — the CLI never stores one —
+ * so it is not part of the command.
+ */
+function daemonCommands(
+  serverUrl: string | undefined,
+  workspaceId: string | undefined,
+  email: string | undefined,
+) {
   const normalizedServerUrl = normalizeCommandURL(serverUrl);
-  const normalizedAppUrl = normalizeCommandURL(appUrl);
-  if (normalizedServerUrl && normalizedAppUrl) {
-    return {
-      setupCmd: `1person setup self-host --server-url ${normalizedServerUrl} --app-url ${normalizedAppUrl}`,
-      tokenCmd: `1person config set server_url ${normalizedServerUrl}
-1person config set app_url ${normalizedAppUrl}
-1person login --token <YOUR_TOKEN>
-1person daemon start`,
-    };
-  }
+  const server = normalizedServerUrl || CLOUD_SERVER_URL;
+  const emailFlag = email ? ` --email ${email}` : "";
+
+  const loginCmd = `1p login --server_url ${server}${emailFlag}`;
+  const pairCmd = `1p pair --workspace_id <workspace-uuid>`;
+  const daemonCmd = `1p daemon --runtime_id <runtime-uuid>`;
 
   return {
-    setupCmd: "1person setup",
-    tokenCmd: `1person config set server_url ${CLOUD_SERVER_URL}
-1person config set app_url ${CLOUD_APP_URL}
-1person login --token <YOUR_TOKEN>
-1person daemon start`,
+    loginCmd,
+    pairCmd,
+    daemonCmd,
+    /** The whole sequence, for the copy-paste case. */
+    allCmd: `${loginCmd}
+${pairCmd}
+${daemonCmd}`,
+    workspaceId: workspaceId ?? "",
   };
 }
 
@@ -191,8 +213,13 @@ function CommandStep({
 function InstructionsStep({ onClose }: { onClose: () => void }) {
   const { t } = useT("runtimes");
   const daemonServerUrl = useConfigStore((s) => s.daemonServerUrl);
-  const daemonAppUrl = useConfigStore((s) => s.daemonAppUrl);
-  const { setupCmd, tokenCmd } = daemonCommands(daemonServerUrl, daemonAppUrl);
+  const wsId = useWorkspaceId();
+  const email = useAuthStore((s) => s.user?.email);
+  const { loginCmd, pairCmd, daemonCmd } = daemonCommands(
+    daemonServerUrl,
+    wsId,
+    email,
+  );
   return (
     <>
       <DialogHeader className="px-6 pt-6 pb-2">
@@ -217,7 +244,7 @@ function InstructionsStep({ onClose }: { onClose: () => void }) {
             <CommandStep
               n={2}
               label={t(($) => $.connect.step2_label)}
-              cmd={setupCmd}
+              cmd={loginCmd}
               copyAria={t(($) => $.connect.copy_aria)}
             />
             <p className="mt-1.5 text-[11px] leading-[1.55] text-muted-foreground">
@@ -225,9 +252,33 @@ function InstructionsStep({ onClose }: { onClose: () => void }) {
             </p>
           </div>
 
+          <div>
+            <CommandStep
+              n={3}
+              label={t(($) => $.connect.step3_label)}
+              cmd={pairCmd}
+              copyAria={t(($) => $.connect.copy_aria)}
+            />
+            <p className="mt-1.5 text-[11px] leading-[1.55] text-muted-foreground">
+              {t(($) => $.connect.step3_hint)}
+            </p>
+          </div>
+
+          <div>
+            <CommandStep
+              n={4}
+              label={t(($) => $.connect.step4_label)}
+              cmd={daemonCmd}
+              copyAria={t(($) => $.connect.copy_aria)}
+            />
+            <p className="mt-1.5 text-[11px] leading-[1.55] text-muted-foreground">
+              {t(($) => $.connect.step4_hint)}
+            </p>
+          </div>
+
           <LiveListening />
 
-          <TroubleshootingDetails tokenCmd={tokenCmd} />
+          <TroubleshootingDetails />
         </div>
       </div>
 
@@ -240,7 +291,7 @@ function InstructionsStep({ onClose }: { onClose: () => void }) {
   );
 }
 
-function TroubleshootingDetails({ tokenCmd }: { tokenCmd: string }) {
+function TroubleshootingDetails() {
   const { t } = useT("runtimes");
   return (
     <details className="group rounded-lg border border-dashed">
@@ -253,19 +304,6 @@ function TroubleshootingDetails({ tokenCmd }: { tokenCmd: string }) {
       </summary>
       <div className="space-y-2 border-t px-3 pt-2.5 pb-3 text-[11px] leading-[1.55] text-muted-foreground">
         <p>{t(($) => $.connect.trouble_intro)}</p>
-        <CommandStep
-          n={2}
-          label={t(($) => $.connect.step2_label)}
-          cmd={tokenCmd}
-          copyAria={t(($) => $.connect.copy_aria)}
-        />
-        <p>
-          {t(($) => $.connect.trouble_token_hint_prefix)}
-          <span className="font-medium text-foreground">
-            {t(($) => $.connect.trouble_token_hint_destination)}
-          </span>
-          {t(($) => $.connect.trouble_token_hint_suffix)}
-        </p>
         <ul className="space-y-1">
           <li className="flex items-center gap-1.5">
             <span>{t(($) => $.connect.trouble_check_status)}</span>
@@ -277,7 +315,7 @@ function TroubleshootingDetails({ tokenCmd }: { tokenCmd: string }) {
                 CODE_LIGATURE_CLASS,
               )}
             >
-              {"1person daemon status"}
+              {"1p config"}
             </code>
           </li>
           <li className="flex items-center gap-1.5">
@@ -290,7 +328,7 @@ function TroubleshootingDetails({ tokenCmd }: { tokenCmd: string }) {
                 CODE_LIGATURE_CLASS,
               )}
             >
-              {"1person daemon logs -f"}
+              {"1p daemon"}
             </code>
           </li>
         </ul>

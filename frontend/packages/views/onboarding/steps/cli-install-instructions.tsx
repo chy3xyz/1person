@@ -10,7 +10,9 @@ import { useT } from "../../i18n";
 
 const INSTALL_CMD =
   "curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.sh | bash";
-const SETUP_CMD = "1person setup";
+const LOGIN_CMD = "1p login --email you@example.com";
+const PAIR_CMD = "1p pair --workspace_id <workspace-uuid>";
+const DAEMON_CMD = "1p daemon --runtime_id <runtime-uuid>";
 
 function CopyButton({ text }: { text: string }) {
   const { t } = useT("onboarding");
@@ -63,12 +65,14 @@ function Step({ n, label, cmd }: { n: number; label: string; cmd: string }) {
 }
 
 /**
- * CLI install instructions — two copy-and-run commands. Hardcoded because
- * there's nothing environmental to infer: step 1 is the public install
- * script, step 2 is the cloud `1person setup` which the CLI itself knows
- * the endpoints for. Local development tests a self-host variant by
- * typing the extended command directly in the terminal; no need to
- * thread env vars through React.
+ * CLI install instructions — the commands that connect a machine, in the
+ * order they have to run.
+ *
+ * The CLI is flat, so there is no single "setup" command: `login`
+ * authenticates with an email verification code, `pair` mints a daemon
+ * token for one workspace, and `daemon` runs the worker loop in the
+ * foreground. Hardcoded because there's nothing environmental to infer —
+ * the server URL and the email are the caller's to fill in.
  */
 export function CliInstallInstructions() {
   const { t } = useT("onboarding");
@@ -79,7 +83,9 @@ export function CliInstallInstructions() {
           {t(($) => $.cli_install.intro)}
         </p>
         <Step n={1} label={t(($) => $.cli_install.step1_label)} cmd={INSTALL_CMD} />
-        <Step n={2} label={t(($) => $.cli_install.step2_label)} cmd={SETUP_CMD} />
+        <Step n={2} label={t(($) => $.cli_install.step2_label)} cmd={LOGIN_CMD} />
+        <Step n={3} label={t(($) => $.cli_install.step3_label)} cmd={PAIR_CMD} />
+        <Step n={4} label={t(($) => $.cli_install.step4_label)} cmd={DAEMON_CMD} />
       </CardContent>
     </Card>
   );

@@ -119,7 +119,9 @@
     "copy_aria": "コピー",
     "intro": "エージェントを実行するには、このコンピュータにエージェントランタイム(Claude Code、Codex、Cursor など)が必要です。サーバーやリモート開発環境でも動作します。",
     "step1_label": "1Person CLI をインストール",
-    "step2_label": "デーモンを起動"
+    "step2_label": "ログイン",
+    "step3_label": "デーモントークンを発行",
+    "step4_label": "デーモンを起動"
   },
   "cloud_waitlist": {
     "intro_main": "クラウドランタイムはまだ提供されていません。メールアドレスを残していただければ、準備ができ次第ご連絡します。",

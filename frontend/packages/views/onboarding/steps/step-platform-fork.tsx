@@ -474,14 +474,15 @@ function CliWaitingStatus({ dialogOpen }: { dialogOpen: boolean }) {
     return () => window.clearInterval(id);
   }, [dialogOpen]);
 
-  // Stage thresholds are rough — `1person setup` typical flow is
-  //   ~1s save config → browser-tab auth (user-driven, 5–30s) →
-  //   ~2s daemon boot → immediate WS register. So under 15s means
-  //   "still normal", 15–45s means "probably stuck on browser auth",
-  //   45–90s means "probably an error in the terminal", 90s+ means
-  //   "nothing's coming through, suggest alt paths" (the stalled tier
-  //   parallels desktop StepRuntimeConnect's EmptyView — by that point
-  //   it's worth pointing the user at Skip or Cloud waitlist).
+  // Stage thresholds are rough — the typical flow is
+  //   ~1s install → email verification code (user-driven, 5–30s) →
+  //   ~1s token mint → ~2s daemon boot → immediate WS register. So under
+  //   15s means "still normal", 15–45s means "probably still waiting for
+  //   the verification code", 45–90s means "probably an error in the
+  //   terminal", 90s+ means "nothing's coming through, suggest alt paths"
+  //   (the stalled tier parallels desktop StepRuntimeConnect's EmptyView —
+  //   by that point it's worth pointing the user at Skip or Cloud
+  //   waitlist).
   const stage: "normal" | "midway" | "slow" | "stalled" =
     elapsed < 15
       ? "normal"
@@ -516,21 +517,21 @@ function CliWaitingStatus({ dialogOpen }: { dialogOpen: boolean }) {
         {stage === "normal" && (
           <>
             {t(($) => $.step_platform.stage_normal_prefix)}
-            <span className="font-mono">{"1person setup"}</span>
+            <span className="font-mono">{"1p login"}</span>
             {t(($) => $.step_platform.stage_normal_suffix)}
           </>
         )}
         {stage === "midway" && (
           <>
             {t(($) => $.step_platform.stage_midway_prefix)}
-            <span className="font-mono">{"1person setup"}</span>
+            <span className="font-mono">{"1p login"}</span>
             {t(($) => $.step_platform.stage_midway_suffix)}
           </>
         )}
         {stage === "slow" && (
           <>
             {t(($) => $.step_platform.stage_slow_prefix)}
-            <span className="font-mono">{"1person setup"}</span>
+            <span className="font-mono">{"1p login"}</span>
             {t(($) => $.step_platform.stage_slow_suffix)}
           </>
         )}

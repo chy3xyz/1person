@@ -57,7 +57,9 @@ For English users, the fastest first path is Codex:
    which codex
    codex --version
 5. Restart the 1Person daemon:
-   1person daemon restart
+   The daemon runs in the foreground — stop it with Ctrl-C and start it again:
+   1p daemon --runtime_id <runtime-uuid>
+   Use the same runtime id as before, so the server keeps treating it as the same machine.
    If you use the desktop app, restarting the app is enough.
 6. Return to Runtimes and refresh. You should see a Codex runtime online.
 7. Create your first agent from that runtime, then assign an issue to the agent and set status to todo.
@@ -100,7 +102,9 @@ Windows 用户请先安装 [Git for Windows](https://gitforwindows.org/)，Kimi 
    kimi
 4. 首次启动后输入 /login，按提示完成 Kimi Code 或 API key 配置。
 5. 重启 1Person 守护进程：
-   1person daemon restart
+   守护进程在前台运行——按 Ctrl-C 停掉，再重新启动：
+   1p daemon --runtime_id <runtime-uuid>
+   用和之前一样的运行时 id，服务端才会认作同一台机器。
    如果你用桌面端，重启 app 即可。
 6. 回到 Runtimes 页面刷新。你应该能看到一个在线的 Kimi 运行时。
 7. 用这个运行时创建第一个智能体，再把一个 issue 分配给它，并把状态切到 todo。
@@ -139,7 +143,9 @@ runtime이 준비되기 전에는 다음을 해볼 수 있습니다:
    which codex
    codex --version
 5. 1Person daemon을 재시작합니다:
-   1person daemon restart
+   데몬은 포그라운드로 실행되므로 Ctrl-C로 멈춘 뒤 다시 시작하세요:
+   1p daemon --runtime_id <runtime-uuid>
+   이전과 같은 런타임 id를 쓰면 서버가 같은 기기로 인식합니다.
    데스크톱 앱을 사용한다면 앱을 재시작해도 됩니다.
 6. Runtimes로 돌아가 새로고침합니다. Codex runtime이 online으로 보여야 합니다.
 7. 해당 runtime으로 첫 agent를 만든 뒤 issue를 agent에게 배정하고 status를 todo로 바꿉니다.
@@ -178,7 +184,9 @@ runtime が準備できる前に、次のことを試せます:
    which codex
    codex --version
 5. 1Person daemon を再起動します:
-   1person daemon restart
+   デーモンはフォアグラウンドで動くので、Ctrl-C で停止してから起動し直してください:
+   1p daemon --runtime_id <runtime-uuid>
+   前と同じランタイム id を使えば、サーバーは同じマシンだと認識します。
    デスクトップアプリを使っている場合は、アプリを再起動するだけで十分です。
 6. Runtimes に戻って再読み込みします。Codex runtime が online と表示されるはずです。
 7. その runtime から最初の agent を作り、issue を agent に割り当てて status を todo にします。
