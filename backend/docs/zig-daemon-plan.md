@@ -30,16 +30,21 @@ Status: **M1-M4 + M5（自更新/桌面捆绑/安装器）+ 阶段 2/3 完成**
 工作区/工单/技能操作），daemon 面向执行（注册、心跳、认领任务、在本机
 执行 agent 任务并回报）。
 
-## 2. 命令面（对齐 Go CLI，按优先级）
+## 2. 命令面（已交付，扁平化无子命令）
+
+> 方案原本对齐 Go CLI 的嵌套子命令（`daemon pair`、`daemon start/stop/status`），
+> 实际交付时展平并改了形态：`daemon pair` → `pair`；daemon 不做后台常驻，
+> `1p daemon` 前台运行、Ctrl-C 停止，没有 start/stop/status 子命令。
 
 | 命令 | 说明 | 阶段 |
 |------|------|------|
-| `1p config` | 读写 ~/.config/1person/config.json（server URL、token） | M1 |
-| `1p login` | 浏览器/验证码登录 → 存 JWT | M1 |
-| `1p daemon pair` | 调 POST /api/daemon/tokens 铸造 1d_（workspace 绑定） | M1 |
-| `1p daemon start/stop/status` | 启动/停止/查询本地 daemon 进程 | M2 |
+| `1p config` | 只读 ~/.config/1person/config.json（路径 + 摘要） | M1 |
+| `1p login` | 邮箱验证码登录 → 存 JWT | M1 |
+| `1p pair` | 调 POST /api/daemon/tokens 铸造 1d_（workspace 绑定） | M1 |
+| `1p daemon` | 前台跑 daemon 循环（register/心跳/WS/认领），Ctrl-C 停止 | M2 |
+| `1p workspaces` / `1p agents` / `1p issues` | 只读列表（复用 zserver API） | M4 |
+| `1p agent` | 给 agent 绑定本机仓库目录（`--local_path` / `--clear`） | M5+ |
 | `1p version` / `1p update` | 版本与自更新 | M5 |
-| `1p issue/workspace/agent/skill ...` | 只读/管理命令（复用 zserver API） | M4 |
 
 ## 3. 认证与令牌
 
@@ -169,7 +174,7 @@ Status: **M1-M4 + M5（自更新/桌面捆绑/安装器）+ 阶段 2/3 完成**
 - `ONEPERSON_*` 环境变量名前缀（真实 env 契约，重命名破坏兼容）。
 - `POSTGRES_DB/USER=1person`（内部 DB 名，改则破坏本地/CI）。
 - `apps/mobile/.env.production` 指向 1person.xyz（真实生产后端 URL，待后端真正迁移域名）。
-- `scripts/install.sh` 的 1person 引用（Go CLI 安装器，随 M5 Zig CLI 重写）。
+- `scripts/install.sh` 的 1person 引用（M5 已随 Zig CLI 重写为 1p 契约，产物名仍是 1person）。
 - 镜像发布依赖 `1person-ai` org 真实存在。
 ## M5 落地记录
 

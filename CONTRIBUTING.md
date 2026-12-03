@@ -307,7 +307,9 @@ make daemon
 ```
 
 The daemon authenticates using the CLI's stored token (`1person login`).
-It registers runtimes for all watched workspaces from the CLI config.
+It registers one runtime — the `runtime_id` you pass — for the workspace its
+daemon token is bound to. To serve a second workspace, run a second daemon
+with a different `runtime_id` and a token from `1person pair`.
 
 ## Full-Stack Isolated Testing
 

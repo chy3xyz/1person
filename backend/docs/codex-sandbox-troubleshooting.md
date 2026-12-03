@@ -75,7 +75,9 @@ curl -sSf https://1person-api.copilothub.ai/healthz
 From inside a Codex session (after the daemon writes its config):
 
 ```bash
-1person issue list --limit 1 --output json >/dev/null && echo OK
+# `1p` is the CLI's own name; an installer that puts it on PATH as
+# `1person` runs the same program.
+1p workspaces >/dev/null && echo OK
 ```
 
 If the host curl works but the Codex-session call fails with `no such host`,
