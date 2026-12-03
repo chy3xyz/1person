@@ -223,7 +223,7 @@ fn runtimeSweeperThread() void {
             // runtime queries on a `daemon:*` event (upstream publishes
             // the same way after its sweeper).
             for (swept.workspace_ids) |workspace_id| {
-                daemon_service.publishRuntimeStatusChanged(allocator, workspace_id);
+                daemon_service.publishRuntimeStatusChanged(allocator, workspace_id, null);
             }
         }
     }

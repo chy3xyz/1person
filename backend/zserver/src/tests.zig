@@ -100,6 +100,7 @@ test {
     _ = @import("modules/contact/routes.zig");
     _ = @import("modules/daemon/handler.zig");
     _ = @import("modules/daemon/service.zig");
+    _ = @import("modules/daemon/service_test.zig");
     _ = @import("modules/daemon/model.zig");
     _ = @import("modules/daemon/model_test.zig");
     _ = @import("modules/daemon/routes.zig");

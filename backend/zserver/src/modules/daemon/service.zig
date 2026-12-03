@@ -266,7 +266,7 @@ pub fn daemonRegister(ctx: *zfinal.Context) !void {
         );
 
         if (was_offline) {
-            publishRuntimeStatusChanged(allocator, token_workspace_id);
+            publishRuntimeStatusChanged(allocator, token_workspace_id, req.runtime_id);
         }
     }
 
@@ -433,7 +433,7 @@ pub fn daemonHeartbeat(ctx: *zfinal.Context) !void {
         // announced: the clients keep showing it as gone until they hear
         // otherwise, and the clients are what the user looks at.
         if (outcome.revived_workspace_id) |workspace_id| {
-            publishRuntimeStatusChanged(allocator, workspace_id);
+            publishRuntimeStatusChanged(allocator, workspace_id, runtime_id);
         }
     } else {
         // Nothing to stamp: the daemon sent no runtime id and this
@@ -444,6 +444,26 @@ pub fn daemonHeartbeat(ctx: *zfinal.Context) !void {
     try ctx.renderJson(.{ .ok = true });
 }
 
+/// Build the `daemon:status_changed` event frame.
+///
+/// Split out from `publishRuntimeStatusChanged` so the wire format can be
+/// asserted directly: the frontend matches the event by its exact `type`
+/// string, and the runtime id it carries is what lets a client link to the
+/// machine that just changed.
+pub fn runtimeStatusChangedPayload(allocator: std.mem.Allocator, workspace_id: []const u8, runtime_id: ?[]const u8) ![]const u8 {
+    const runtime_field = if (runtime_id) |rid|
+        try std.fmt.allocPrint(allocator, ",\"runtime_id\":\"{s}\"", .{rid})
+    else
+        try allocator.dupe(u8, "");
+    defer allocator.free(runtime_field);
+    return std.fmt.allocPrint(
+        allocator,
+        "{{\"type\":\"daemon:status_changed\",\"payload\":{{\"workspace_id\":\"{s}\"{s}}}," ++
+            "\"actor_type\":\"system\",\"actor_id\":\"\"}}",
+        .{ workspace_id, runtime_field },
+    );
+}
+
 /// Tell a workspace that one of its runtimes changed liveness.
 ///
 /// The frontend invalidates the runtime queries on a `daemon:*` event
@@ -451,14 +471,17 @@ pub fn daemonHeartbeat(ctx: *zfinal.Context) !void {
 /// heartbeat recovery). Without the event the clients keep showing the
 /// old state until something else happens to refetch — the database
 /// would be right and the screen wrong.
-pub fn publishRuntimeStatusChanged(allocator: std.mem.Allocator, workspace_id: []const u8) void {
+///
+/// `runtime_id` names the runtime that changed when the caller knows it
+/// (a registration, a heartbeat recovery). It is carried in the payload
+/// so a client that is waiting for a specific machine — the "add a
+/// computer" dialog — can link straight to it instead of guessing which
+/// of the workspace's runtimes just came online. The sweeper sweeps
+/// several runtimes at once and cannot name one, so it passes null and
+/// the field is simply absent.
+pub fn publishRuntimeStatusChanged(allocator: std.mem.Allocator, workspace_id: []const u8, runtime_id: ?[]const u8) void {
     if (workspace_id.len == 0) return;
-    const text = std.fmt.allocPrint(
-        allocator,
-        "{{\"type\":\"daemon:status_changed\",\"payload\":{{\"workspace_id\":\"{s}\"}}," ++
-            "\"actor_type\":\"system\",\"actor_id\":\"\"}}",
-        .{workspace_id},
-    ) catch return;
+    const text = runtimeStatusChangedPayload(allocator, workspace_id, runtime_id) catch return;
     defer allocator.free(text);
     realtime.publishEvent(workspace_id, text);
 }
