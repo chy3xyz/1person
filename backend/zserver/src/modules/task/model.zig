@@ -182,17 +182,21 @@ pub fn dbListMessages(allocator: std.mem.Allocator, task_id: []const u8, issue_i
     return try list.toOwnedSlice(allocator);
 }
 
-/// `UPDATE agent_task_queue SET status = 'cancelled', completed_at = now(), updated_at = now() WHERE id = $1 RETURNING *`.
+/// `UPDATE agent_task_queue SET status = 'cancelled', completed_at = now() WHERE id = $1 RETURNING *`.
 /// Returns a borrowed ResultSet (caller owns / deinits) when the row
 /// exists, or `null` when no row was updated. The ResultSet is owned
 /// by the caller because the legacy code references `rs` after the
 /// UPDATE completes (it dereferences into `rs.rows.items[0]` for
 /// `taskResponseFromRow`).
+///
+/// The table has no `updated_at` column — writing one makes PostgreSQL
+/// reject the whole statement, and the cancel button in the execution log
+/// fails with a 500 instead of cancelling the task.
 pub fn dbCancelTask(task_id: []const u8) !?zfinal.ResultSet {
     const db = borrowDb() orelse return null;
     defer deps.releaseBack(db);
     var rs = try db.queryParams(
-        "UPDATE agent_task_queue SET status = 'cancelled', completed_at = now(), updated_at = now() WHERE id = $1::uuid RETURNING *",
+        "UPDATE agent_task_queue SET status = 'cancelled', completed_at = now() WHERE id = $1::uuid RETURNING *",
         &[_]SqlParam{.{ .text = task_id }},
     );
     errdefer rs.deinit();

@@ -1404,6 +1404,102 @@ pub fn enqueueAgentTask(
     return allocator.dupe(u8, raw) catch null;
 }
 
+/// Queue the agent task a rerun is supposed to start.
+///
+/// The agent is the one that ran `task_id` when the caller named it, and
+/// the issue's current agent assignee otherwise. An archived agent gets no
+/// task: `agentRuntimeId` only resolves agents that are still active, so a
+/// rerun of a deleted agent stays a no-op instead of queueing work nobody
+/// can pick up.
+///
+/// The agent's own queued tasks on this issue are cleared first, so
+/// clicking "retry" twice leaves one run behind instead of two. A task the
+/// daemon already picked up is left alone — it is doing work right now.
+///
+/// Returns the id of the new task, or `null` when nothing was queued. The
+/// returned string is allocator-owned.
+pub fn enqueueRerunAgentTask(
+    allocator: std.mem.Allocator,
+    workspace_id: []const u8,
+    issue_id: []const u8,
+    task_id: ?[]const u8,
+    assignee_type: ?[]const u8,
+    assignee_id: ?[]const u8,
+    initiator_id: []const u8,
+) ?[]const u8 {
+    var owned_agent_id: ?[]const u8 = null;
+    defer if (owned_agent_id) |id| allocator.free(id);
+
+    if (task_id) |tid| {
+        owned_agent_id = dbTaskAgentId(allocator, tid, workspace_id);
+    }
+    if (owned_agent_id == null) {
+        const atype = assignee_type orelse return null;
+        if (!std.mem.eql(u8, atype, "agent")) return null;
+        const aid = assignee_id orelse return null;
+        if (aid.len == 0) return null;
+        owned_agent_id = allocator.dupe(u8, aid) catch return null;
+    }
+    const agent_id = owned_agent_id orelse return null;
+
+    // The agent has to be active and bound to a runtime — the queue is
+    // runtime-scoped, so a task without a runtime would never be claimed.
+    const runtime_id = agentRuntimeId(allocator, agent_id) orelse return null;
+    defer allocator.free(runtime_id);
+    if (runtime_id.len == 0) return null;
+
+    _ = dbCancelPendingAgentTasks(agent_id, issue_id);
+
+    return enqueueAgentTask(allocator, agent_id, runtime_id, issue_id, initiator_id);
+}
+
+/// Read the agent that ran a task, scoped to a workspace.
+///
+/// The execution log's retry button names the row the user clicked, so a
+/// rerun can target the agent that ran that exact task instead of whoever
+/// the issue is assigned to now. The workspace scope matters: a task id
+/// from another workspace must never resolve to an agent here.
+pub fn dbTaskAgentId(allocator: std.mem.Allocator, task_id: []const u8, workspace_id: []const u8) ?[]const u8 {
+    const db = borrowDb() orelse return null;
+    defer deps.releaseBack(db);
+    var rs = db.queryParams(
+        "SELECT atq.agent_id FROM agent_task_queue atq JOIN agent a ON a.id = atq.agent_id " ++
+            "WHERE atq.id = $1::uuid AND a.workspace_id = $2::uuid",
+        &[_]SqlParam{
+            .{ .text = task_id },
+            .{ .text = workspace_id },
+        },
+    ) catch return null;
+    defer rs.deinit();
+    if (rs.rows.items.len == 0) return null;
+    const raw = rs.rows.items[0].getText(0) orelse return null;
+    return allocator.dupe(u8, raw) catch null;
+}
+
+/// Cancel the tasks an agent has pending on one issue.
+///
+/// `queued` and `dispatched` are the two states the database's
+/// "one pending task per issue and agent" index covers, so both have to
+/// go before a new task for the same pair can be inserted. A task the
+/// daemon is already running (`running`) is left alone: it is doing work
+/// right now, and throwing it away because the user clicked "retry" on an
+/// older row would destroy output nobody asked to lose. The daemon runs
+/// one task at a time, so the fresh task simply waits behind the running
+/// one.
+pub fn dbCancelPendingAgentTasks(agent_id: []const u8, issue_id: []const u8) usize {
+    const db = borrowDb() orelse return 0;
+    defer deps.releaseBack(db);
+    db.execParams(
+        "UPDATE agent_task_queue SET status = 'cancelled', completed_at = now() " ++
+            "WHERE agent_id = $1::uuid AND issue_id = $2::uuid AND status IN ('queued', 'dispatched')",
+        &[_]SqlParam{
+            .{ .text = agent_id },
+            .{ .text = issue_id },
+        },
+    ) catch return 0;
+    return @intCast(db.affectedRows() catch 0);
+}
+
 /// Read the runtime an agent is bound to.
 ///
 /// The task queue is runtime-scoped: a task is claimed by the daemon that

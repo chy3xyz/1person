@@ -1514,9 +1514,59 @@ pub fn quickCreate(ctx: *zfinal.Context) !void {
     try response.ok(ctx, child);
 }
 
+/// The body of `POST /api/issues/{id}/rerun`.
+///
+/// `task_id` is optional. The execution log's retry button sends the id of
+/// the row the user clicked, so the rerun can target the agent that ran
+/// that exact task; a bare rerun falls back to the issue's current agent
+/// assignee.
+const RerunRequest = struct {
+    task_id: ?[]const u8 = null,
+};
+
+/// `POST /api/issues/{id}/rerun` — put the issue back in the queue for an
+/// agent.
+///
+/// Two things happen, and the second one is the point of the button:
+///
+///   1. the issue goes back to `todo`, so it reads as "needs another look"
+///      on the board;
+///   2. a fresh agent task is queued, exactly like an assignment queues
+///      one — without this the button only moved the issue around and the
+///      agent never ran again.
+///
+/// The agent is the one that ran `task_id` when the caller named it, and
+/// the issue's current agent assignee otherwise. An archived agent gets no
+/// task: `model.agentRuntimeId` only resolves agents that are still
+/// active, so a rerun of a deleted agent stays a no-op instead of queueing
+/// work nobody can pick up.
 pub fn rerun(ctx: *zfinal.Context) !void {
     const workspace_id = try requireWorkspaceId(ctx);
     const issue_id = try response.parseStringId(ctx, "id");
+
+    // The body is optional — a bare `POST` reruns the current assignee.
+    // `ctx.getBodyText()` blocks on a client that sends neither
+    // Content-Length nor a body, so the content length is checked first
+    // (the same guard the daemon heartbeat uses).
+    const head = &ctx.req.head;
+    const has_body = (head.content_length orelse 0) > 0 or head.transfer_encoding == .chunked;
+    var task_id: ?[]const u8 = null;
+    if (has_body) {
+        const body = try ctx.getBodyText();
+        defer ctx.allocator.free(body);
+        if (std.json.parseFromSlice(RerunRequest, ctx.allocator, body, .{
+            .ignore_unknown_fields = true,
+            .allocate = .alloc_always,
+        })) |parsed| {
+            defer parsed.deinit();
+            if (parsed.value.task_id) |tid| {
+                if (tid.len > 0) task_id = try ctx.allocator.dupe(u8, tid);
+            }
+        } else |_| {
+            log.warn("issue rerun: unreadable body, rerunning the current assignee", .{});
+        }
+    }
+    defer if (task_id) |tid| ctx.allocator.free(tid);
 
     if (deps.hasPool()) {
         if (model.dbRerunIssue(workspace_id, issue_id)) |resp| {
@@ -1532,8 +1582,8 @@ pub fn rerun(ctx: *zfinal.Context) !void {
                 .payload = "",
                 .created_at = now_str,
             });
-            try response.ok(ctx, resp);
-        } else {
+            queueRerunAgentTask(ctx, workspace_id, issue_id, task_id, resp);
+            try response.ok(ctx, resp);        } else {
             try response.err(ctx, .not_found, "issue not found", 40401);
         }
         return;
@@ -1558,6 +1608,36 @@ pub fn rerun(ctx: *zfinal.Context) !void {
         .created_at = reset.updated_at,
     });
     try response.ok(ctx, reset);
+}
+
+/// Queue the agent task a rerun is supposed to start.
+///
+/// Best-effort: a failed enqueue must not fail the rerun — the issue was
+/// already put back in `todo`, and the user can still re-trigger the
+/// agent. The decision of *which* agent runs lives in the model layer, so
+/// it can be tested without an HTTP context.
+fn queueRerunAgentTask(
+    ctx: *zfinal.Context,
+    workspace_id: []const u8,
+    issue_id: []const u8,
+    task_id: ?[]const u8,
+    issue: model.IssueResponse,
+) void {
+    const actor = resolveActor(ctx);
+    const new_task_id = model.enqueueRerunAgentTask(
+        ctx.allocator,
+        workspace_id,
+        issue_id,
+        task_id,
+        issue.assignee_type,
+        issue.assignee_id,
+        actor.actor_id,
+    ) orelse {
+        log.warn("issue rerun: no agent task queued for issue {s}", .{issue_id});
+        return;
+    };
+    defer ctx.allocator.free(new_task_id);
+    log.info("queued rerun task for issue {s}", .{issue_id});
 }
 
 /// `GET /api/issues/child-progress` — per-parent progress across the
