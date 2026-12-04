@@ -122,6 +122,10 @@ echo "==> Running database migrations..."
 # docs drifted away from it several times, and every drifted command fails
 # at runtime with UnknownCommand or TooManyPositionalArgs.
 bash "$BACKEND_DIR/scripts/check_cli_docs.sh" || { EXIT_CODE=1; exit 1; }
+# The product UI has to use the installed binary name (`1person`). `1p` is
+# what a build from source produces, so a `1p …` in the interface is a
+# command the shell cannot run.
+bash "$BACKEND_DIR/scripts/check_cli_ui.sh" || { EXIT_CODE=1; exit 1; }
 
 # --------------------------------------------------------------------------
 # Step 4: Start services for E2E (only if not already running)

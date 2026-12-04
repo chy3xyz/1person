@@ -122,6 +122,15 @@ jobs:
         # A guard nobody tests is a guard that quietly stops guarding.
         run: bash scripts/check_cli_docs.test.sh
 
+      - name: UI — no `1p` commands in the product UI
+        # Every installer puts the CLI at `1person`; only a build from source
+        # produces `1p`. A UI user installed the CLI, so a `1p …` in the
+        # interface is a command the shell cannot run.
+        run: bash scripts/check_cli_ui.sh
+
+      - name: UI — CLI name checker tests
+        run: bash scripts/check_cli_ui.test.sh
+
       - name: E2E — issue suite, no-DB mode
         run: |
           JWT_SECRET=test-secret ONEPERSON_DEV_VERIFICATION_CODE=000000 DATABASE_URL="" \
