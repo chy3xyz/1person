@@ -89,7 +89,9 @@ One limit decides how much work runs at once:
 
 - **Daemon layer**: the daemon is single-threaded — it claims one task at a time and runs it to completion before claiming the next
 
-A second, per-agent ceiling is **not** enforced today. The agent's *max concurrent tasks* setting is stored and shown on the **Agents** page, but the server never checks it before handing a task to a daemon, so it does not queue anything.
+That limit counts **daemons, not runtimes**: registering a second daemon for the same runtime is allowed, and both claim from the same queue, so two tasks of the same agent can run at once.
+
+A second, per-agent ceiling is **not** enforced today. The agent's *max concurrent tasks* setting is stored and shown on the agent's **detail page**, but the server never checks it before handing a task to a daemon, so it does not queue anything.
 
 If you see tasks stuck in `queued` without moving to `dispatched`, the usual reason is that no daemon is serving the runtime — see [Troubleshooting](/troubleshooting#tasks-stuck-in-queued).
 

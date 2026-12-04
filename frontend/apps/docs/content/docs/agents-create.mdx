@@ -98,7 +98,7 @@ New agents default to `private`.
 
 **Concurrency limit** (`max_concurrent_tasks`) is how many tasks this agent is expected to run at once. The default is **6**, and you can change it on the agent's detail page.
 
-The server stores the value and the UI shows it as the agent's capacity — the `running / capacity` ratio on the agent list. **It does not gate anything yet**: no check runs against it before a task is handed to a daemon, so a task never waits for this number, and changing it affects nothing that is already running or queued.
+The server stores the value and the agent's detail page shows it as a **Concurrency** setting — no surface renders it as a live capacity. **It does not gate anything yet**: no check runs against it before a task is handed to a daemon, so a task never waits for this number, and changing it affects nothing that is already running or queued.
 
 What does limit the work is the daemon, and it runs one task at a time. Details in [Daemon and runtimes → How many tasks can run in parallel](/daemon-runtimes#how-many-tasks-can-run-in-parallel).
 
