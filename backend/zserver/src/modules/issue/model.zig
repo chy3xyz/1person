@@ -1412,9 +1412,12 @@ pub fn enqueueAgentTask(
 /// rerun of a deleted agent stays a no-op instead of queueing work nobody
 /// can pick up.
 ///
-/// The agent's own queued tasks on this issue are cleared first, so
-/// clicking "retry" twice leaves one run behind instead of two. A task the
-/// daemon already picked up is left alone — it is doing work right now.
+/// The agent's own pending tasks on this issue are cleared first, so
+/// clicking "retry" twice leaves one run behind instead of two — and so
+/// the new task can take the slot the database's "one pending task per
+/// issue and agent" index holds. A task the daemon is already running
+/// (`running`) is left alone: that work is in flight, and the daemon runs
+/// one task at a time, so the fresh task waits behind it.
 ///
 /// Returns the id of the new task, or `null` when nothing was queued. The
 /// returned string is allocator-owned.
@@ -1431,7 +1434,7 @@ pub fn enqueueRerunAgentTask(
     defer if (owned_agent_id) |id| allocator.free(id);
 
     if (task_id) |tid| {
-        owned_agent_id = dbTaskAgentId(allocator, tid, workspace_id);
+        owned_agent_id = dbTaskAgentId(allocator, tid, workspace_id, issue_id);
     }
     if (owned_agent_id == null) {
         const atype = assignee_type orelse return null;
@@ -1453,21 +1456,29 @@ pub fn enqueueRerunAgentTask(
     return enqueueAgentTask(allocator, agent_id, runtime_id, issue_id, initiator_id);
 }
 
-/// Read the agent that ran a task, scoped to a workspace.
+/// Read the agent that ran a task, scoped to a workspace and an issue.
 ///
 /// The execution log's retry button names the row the user clicked, so a
 /// rerun can target the agent that ran that exact task instead of whoever
-/// the issue is assigned to now. The workspace scope matters: a task id
-/// from another workspace must never resolve to an agent here.
-pub fn dbTaskAgentId(allocator: std.mem.Allocator, task_id: []const u8, workspace_id: []const u8) ?[]const u8 {
+/// the issue is assigned to now. The scope matters: a task id from another
+/// workspace — or from another issue in the same workspace — must never
+/// resolve to an agent here, because the rerun would then queue that agent
+/// on an issue it never worked on.
+pub fn dbTaskAgentId(
+    allocator: std.mem.Allocator,
+    task_id: []const u8,
+    workspace_id: []const u8,
+    issue_id: []const u8,
+) ?[]const u8 {
     const db = borrowDb() orelse return null;
     defer deps.releaseBack(db);
     var rs = db.queryParams(
         "SELECT atq.agent_id FROM agent_task_queue atq JOIN agent a ON a.id = atq.agent_id " ++
-            "WHERE atq.id = $1::uuid AND a.workspace_id = $2::uuid",
+            "WHERE atq.id = $1::uuid AND a.workspace_id = $2::uuid AND atq.issue_id = $3::uuid",
         &[_]SqlParam{
             .{ .text = task_id },
             .{ .text = workspace_id },
+            .{ .text = issue_id },
         },
     ) catch return null;
     defer rs.deinit();

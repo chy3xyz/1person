@@ -133,6 +133,12 @@ pub fn claimAgentTask(allocator: std.mem.Allocator, runtime_id: []const u8) !?Ag
 /// (`getPendingChatTask` treats queued / dispatched / running /
 /// waiting_local_directory as "still working"), so the transition has to
 /// happen in the same database the frontend reads.
+///
+/// A cancelled row stays cancelled. The daemon reports "started" a moment
+/// after it claimed the task, and a user can cancel that task in between —
+/// without the guard the late report would flip `cancelled` back to
+/// `running` and the work would run a second time next to the retry that
+/// replaced it.
 pub fn setAgentTaskStatus(task_id: []const u8, status: []const u8) bool {
     const db = borrowDb() orelse return false;
     defer deps.releaseBack(db);
@@ -140,7 +146,7 @@ pub fn setAgentTaskStatus(task_id: []const u8, status: []const u8) bool {
         "UPDATE agent_task_queue SET status = $1, " ++
             "started_at = CASE WHEN $1 = 'running' THEN now() ELSE started_at END, " ++
             "completed_at = CASE WHEN $1 IN ('completed', 'failed', 'cancelled') THEN now() ELSE completed_at END " ++
-            "WHERE id = $2::uuid",
+            "WHERE id = $2::uuid AND status <> 'cancelled'",
         &[_]SqlParam{
             .{ .text = status },
             .{ .text = task_id },
@@ -159,7 +165,7 @@ pub fn completeAgentTask(task_id: []const u8, result_json: []const u8) bool {
     const payload = if (std.mem.trim(u8, result_json, " \t\r\n").len == 0) "{}" else result_json;
     _ = db.execParams(
         "UPDATE agent_task_queue SET status = 'completed', completed_at = now(), result = $2::jsonb " ++
-            "WHERE id = $1::uuid",
+            "WHERE id = $1::uuid AND status <> 'cancelled'",
         &[_]SqlParam{
             .{ .text = task_id },
             .{ .text = payload },
@@ -219,7 +225,7 @@ pub fn failAgentTask(task_id: []const u8, err_msg: []const u8, failure_reason: [
     _ = db.execParams(
         "UPDATE agent_task_queue SET status = 'failed', completed_at = now(), " ++
             "error = $2, failure_reason = $3 " ++
-            "WHERE id = $1::uuid",
+            "WHERE id = $1::uuid AND status <> 'cancelled'",
         &[_]SqlParam{
             .{ .text = task_id },
             .{ .text = err_msg },

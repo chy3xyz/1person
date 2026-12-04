@@ -94,8 +94,8 @@ fn insertFixture(db: *zfinal.DB, allocator: std.mem.Allocator) !Fixture {
 
     errdefer allocator.free(agent_id);
     var rs4 = try db.queryParams(
-        "INSERT INTO issue (workspace_id, title, status, priority, assignee_type, assignee_id, creator_type, creator_id) " ++
-            "VALUES ($1::uuid, 'rerun test issue', 'todo', 'none', 'agent', $2::uuid, 'member', $2::uuid) RETURNING id::text",
+        "INSERT INTO issue (workspace_id, title, status, priority, number, assignee_type, assignee_id, creator_type, creator_id) " ++
+            "VALUES ($1::uuid, 'rerun test issue', 'todo', 'none', 1, 'agent', $2::uuid, 'member', $2::uuid) RETURNING id::text",
         &[_]zfinal.SqlParam{
             .{ .text = workspace_id },
             .{ .text = agent_id },
@@ -439,4 +439,54 @@ test "a rerun of an issue without an agent assignee queues nothing" {
         "00000000-0000-0000-0000-000000000000",
     );
     try std.testing.expect(new_task_id == null);
+}
+
+test "a task id from another issue does not target that issue's agent" {
+    const db = (try testDb()) orelse return error.SkipZigTest;
+    defer deps.releaseBack(db);
+    const allocator = std.testing.allocator;
+
+    const fixture = try insertFixture(db, allocator);
+    defer fixture.deinit(allocator, db);
+
+    // A second issue in the same workspace, with a task of its own.
+    var rs = try db.queryParams(
+        "INSERT INTO issue (workspace_id, title, status, priority, number, assignee_type, assignee_id, creator_type, creator_id) " ++
+            "VALUES ($1::uuid, 'other issue', 'todo', 'none', 2, 'agent', $2::uuid, 'member', $2::uuid) RETURNING id::text",
+        &[_]zfinal.SqlParam{
+            .{ .text = fixture.workspace_id },
+            .{ .text = fixture.agent_id },
+        },
+    );
+    defer rs.deinit();
+    const other_issue_id = try allocator.dupe(u8, rs.rows.items[0].getText(0) orelse "");
+    defer allocator.free(other_issue_id);
+
+    var rs2 = try db.queryParams(
+        "INSERT INTO agent_task_queue (agent_id, runtime_id, issue_id, status, priority) " ++
+            "VALUES ($1::uuid, $2::uuid, $3::uuid, 'failed', 0) RETURNING id::text",
+        &[_]zfinal.SqlParam{
+            .{ .text = fixture.agent_id },
+            .{ .text = fixture.runtime_id },
+            .{ .text = other_issue_id },
+        },
+    );
+    defer rs2.deinit();
+    const other_task_id = try allocator.dupe(u8, rs2.rows.items[0].getText(0) orelse "");
+    defer allocator.free(other_task_id);
+
+    // The task id belongs to another issue: it must not resolve to an
+    // agent here, so the rerun falls back to the issue's own assignee —
+    // and with no assignee of its own, nothing is queued.
+    const new_task_id = model.enqueueRerunAgentTask(
+        allocator,
+        fixture.workspace_id,
+        fixture.issue_id,
+        other_task_id,
+        null,
+        null,
+        "00000000-0000-0000-0000-000000000000",
+    );
+    try std.testing.expect(new_task_id == null);
+    try std.testing.expectEqual(@as(i64, 0), try countQueuedTasks(db, fixture));
 }
