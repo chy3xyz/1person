@@ -80,25 +80,24 @@ Key points:
 Missing is not permanent — as soon as the daemon sends another heartbeat it returns to online, and the runtime record is preserved. Restarting the daemon does not lose runtimes.
 
 <Callout type="warning">
-**Tasks running on a missing runtime are marked as failed** (failure reason `runtime_offline`). For retryable sources (issues, chat), 1Person automatically requeues them; Autopilot-triggered tasks are not retried automatically. See [Tasks → Which failures retry automatically](/tasks#which-failures-retry-automatically-which-dont).
+**A missing runtime does not fail the work it was running.** The sweeper only flips the runtime row to `offline`; the tasks that daemon had picked up stay in `dispatched` or `running` until the daemon reports an outcome. See [What happens to in-flight tasks after a daemon crash](#what-happens-to-in-flight-tasks-after-a-daemon-crash).
 </Callout>
 
 ## How many tasks can run in parallel
 
-Two limits decide how much work runs at once:
+One limit decides how much work runs at once:
 
-- **Agent layer**: **6 concurrent tasks per agent** by default (configured per-agent in the **Agents** page)
-- **Daemon layer**: the daemon itself is single-threaded — it claims one task at a time and runs it to completion before claiming the next
+- **Daemon layer**: the daemon is single-threaded — it claims one task at a time and runs it to completion before claiming the next
 
-The tighter of the two wins. If your daemon is already busy with a task, new tasks wait even if an agent still has headroom.
+A second, per-agent ceiling is **not** enforced today. The agent's *max concurrent tasks* setting is stored and shown on the **Agents** page, but the server never checks it before handing a task to a daemon, so it does not queue anything.
 
-If you see tasks stuck in `queued` without moving to `dispatched`, one of these two limits is usually saturated.
+If you see tasks stuck in `queued` without moving to `dispatched`, the usual reason is that no daemon is serving the runtime — see [Troubleshooting](/troubleshooting#tasks-stuck-in-queued).
 
 ## What happens to in-flight tasks after a daemon crash
 
-When the daemon crashes or is force-killed, the tasks it had picked up are left in `dispatched` or `running`. On the next start, the daemon tells the server: "these tasks are no longer mine, please mark them failed." The server flips them to `failed` with reason `runtime_recovery` — for retryable sources, the tasks are automatically requeued.
+When the daemon crashes or is force-killed, the tasks it had picked up are left in `dispatched` or `running`. Nothing on the server moves them: the daemon does not report its leftovers when it starts again, and the 30-second sweeper only flips the runtime row to `offline`.
 
-Even if this step fails due to a network issue, there's a server-side scan **every 30 seconds** as a backstop: any runtime without a heartbeat for over 45 seconds is marked missing, and its tasks are reclaimed along with it.
+The stale rows stay in the execution log. You can cancel them there, or use the row's retry button — a rerun queues a fresh task for the agent, the same way an assignment does. See [Tasks → Rerunning a task](/tasks#rerunning-a-task).
 
 ## Troubleshooting agents that aren't working
 

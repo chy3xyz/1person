@@ -1,9 +1,8 @@
 ---
 title: Tasks
-description: The unit of work for every agent run, with a clear state machine, timeouts, and retry rules.
+description: The unit of work for every agent run, with a clear state machine, timeouts, and reruns.
 ---
 
-import { Callout } from "fumadocs-ui/components/callout";
 import { Mermaid } from "@/components/mermaid";
 
 A **task** is the unit of every [agent](/agents) run — [assigning an issue to an agent](/assigning-issues), [@-mentioning an agent in a comment](/mentioning-agents), sending a message in [chat](/chat), or an [Autopilot](/autopilots) firing on schedule all produce a task. 1Person puts it in a queue; a [daemon](/daemon-runtimes) picks it up and hands it off to the corresponding [AI coding tool](/providers), then writes the result back to the server when it finishes.
@@ -21,83 +20,59 @@ graph LR
     Q -->|user cancels| X["Cancelled<br/>cancelled"]
     D -->|user cancels| X
     R -->|user cancels| X
-    F -.retryable reason.-> Q
 `} />
 
 - **Queued** — the task was just created and is waiting for a daemon to pick it up
 - **Dispatched** — a daemon has claimed it and is starting the AI coding tool
 - **Running** — the AI coding tool is actually doing the work
 - **Completed** — finished successfully; the output (comments, code commits, status changes) is written back to the server
-- **Failed** — aborted with an error or timeout; if the failure reason is retryable, the task automatically returns to `queued` for another attempt
+- **Failed** — aborted with an error or timeout. A failed task stays failed until you rerun it (next section)
 - **Cancelled** — the user cancelled it
 
 ## What happens when a task times out
 
-The 1Person server scans every 30 seconds. Two kinds of timeout trigger a failure:
+The timeout belongs to the **daemon**, not to the server: when it runs the AI coding tool it gives the process **5 minutes**, and then kills it and reports the task as failed with the failure reason `timeout`.
 
-| Situation | Timeout |
+The server has no separate scan for tasks that were dispatched but never started. A task that sits in `dispatched` or `running` stays there until the daemon reports an outcome — if the daemon dies mid-run, the row is left behind (see [Daemon and runtimes → What happens to in-flight tasks after a daemon crash](/daemon-runtimes#what-happens-to-in-flight-tasks-after-a-daemon-crash)).
+
+## Which failures can be retried
+
+A failed task **stays failed**. The server does not put it back in the queue on its own — there is no automatic retry, not even for a failure reason that could be retried.
+
+What the failure reason tells you is *why* it failed:
+
+| Failure reason | Meaning |
 |---|---|
-| Dispatched but never started (daemon picked it up but didn't launch the AI tool) | **5 minutes** |
-| Running too long | **2.5 hours** |
+| `agent_error` | The AI coding tool itself reported an error — an API error, a quota, a crash |
+| `timeout` | The daemon gave the tool 5 minutes and killed it |
+| `runtime_offline` | The agent, workspace or issue the task pointed at was gone by the time the daemon picked it up |
 
-Both timeouts use failure reason `timeout` and **retry automatically** (next section). For the related runtime-missing check, see [Daemon and runtimes → When a runtime is marked offline](/daemon-runtimes#when-a-runtime-is-marked-offline).
+To run the work again, use a **rerun** (next section).
 
-## Which failures retry automatically, which don't
+## Rerunning a task
 
-Failures fall into two categories: **retryable** and **non-retryable**.
+A **rerun** is what the retry button in the execution log triggers, and what `POST /api/issues/{id}/rerun` does. It:
 
-**Retryable** (1Person automatically requeues):
+- Puts the issue back to `todo`, so it reads as "needs another look" on the board
+- Cancels the target agent's own **queued** tasks on that issue, so clicking retry twice leaves one run behind instead of two — a task the daemon already picked up keeps running
+- Queues a **brand-new** task for the agent, the same way an assignment queues one
 
-- `runtime_offline` — the daemon went missing after the task was dispatched
-- `runtime_recovery` — the daemon crashed and restarted, reclaiming tasks it didn't finish
-- `timeout` — runtime or dispatch timeout
+Which agent runs is decided by the request:
 
-**Non-retryable** (the task stays in failed):
+- The execution log's retry button sends the id of the row that was clicked, so the rerun repeats **that row's agent** — not the current assignee. That matters for rows whose agent has since been displaced by a reassignment, for squad workers, and for one-off @-mention agents.
+- A rerun without a task id uses the **issue's current agent assignee**.
 
-- `agent_error` — the AI coding tool itself reported an error (API error, quota exceeded, internal bug). Underlying problems aren't retried — that would loop forever.
-
-Automatic retry also has two extra conditions:
-
-1. **At most 2 attempts** — 1 original + 1 retry. If the retry also fails, no further retries, even if the reason is retryable.
-2. **Only for issue- and chat-triggered tasks** — Autopilot-triggered tasks do **not** retry automatically.
-
-<Callout type="warning">
-**Autopilot tasks don't retry automatically** by design. An Autopilot has its own firing cadence (e.g. daily); automatic retries on failure would overlap with the next scheduled run. If you need an immediate re-run after failure, use a manual rerun (next section).
-
-**How you'll know an Autopilot task failed**: a notification lands in your [Inbox](/inbox), and the associated issue's status reverts from `in_progress` back to `todo`. The [Autopilots](/autopilots) page also shows the latest run result per autopilot.
-</Callout>
-
-## Manual rerun vs. automatic retry
-
-A **manual rerun** is one you trigger from the API (`POST /api/issues/{id}/rerun`):
-
-Behavior:
-
-- By default, targets the issue's **current agent assignee** — useful when you want the rerun to follow the current assignment regardless of who ran the prior task.
-- The execution-log retry button on a specific row sends that row's task ID alongside, so the rerun targets **the agent that ran that exact task** — not the current assignee. This makes per-row retry meaningful for squad workers, parallel @-mention agents, or rows whose agent has since been displaced by a reassignment.
-- **Cancels** the target agent's queued or running task on this issue (if any). Tasks owned by other agents on the same issue (e.g. parallel @-mention runs) are left alone.
-- Creates a **brand-new** task — attempt count resets to 1, even if the original task hit the attempt ceiling.
-- Starts a **fresh agent session** — the prior session ID is **not** inherited. A manual rerun means you've judged the previous output bad, so resuming the same conversation would replay the same poisoned state. (Automatic retry starts fresh as well — the daemon never hands a session id to the CLI, so there is no session to resume on either path.)
-
-Comparison:
-
-| Dimension | Automatic retry | Manual rerun |
-|---|---|---|
-| Trigger | System, based on failure reason | You, manually |
-| Ceiling | 2 attempts | No limit |
-| Applicable sources | Issues, chat | Issues with an agent assignee |
-| Agent picked | Same agent as the failed task | Source task's agent (UI per-row retry) or issue's current assignee (CLI / no task_id) |
-| Session inheritance | No — the daemon never passes a session id to the CLI | No (fresh session) |
+Two things a rerun does not do: it does not resume the previous run (the daemon never hands a session id to the AI coding tool, so every run starts from a clean context), and it does not queue anything for an archived agent — that agent has no runtime to serve the task.
 
 ## How a failed task affects issue status
 
-If an issue-triggered task fails (and no automatic retry succeeds) because the issue was assigned to an agent, **the issue's status automatically rolls back from `in_progress` to `todo`** — so when you open the board you immediately see "this one needs another look." See [Issues and projects](/issues).
+A failure does not change the issue's status — nothing on the server moves it. The issue stays where it was (often `in_progress`) until you rerun it, and a rerun puts it back to `todo`.
 
 ## Can a task continue from the previous context
 
 Not today — on any tool.
 
-The daemon never asks the AI coding tool for a session id and never hands one back, so every task starts from a clean context: the CLI gets the prompt and nothing else. The task row carries a `session_id` column and the API accepts a session id to pin onto a task, but the daemon flow never fills it — so an **automatic retry starts fresh too**, not from where the previous attempt stopped.
+The daemon never asks the AI coding tool for a session id and never hands one back, so every task starts from a clean context: the CLI gets the prompt and nothing else. The task row carries a `session_id` column and the API accepts a session id to pin onto a task, but the daemon flow never fills it — so a **rerun starts fresh too**, not from where the previous attempt stopped.
 
 [Chat](/chat) keeps its multi-turn context a different way: the server renders the conversation into the prompt, so the agent reads the history rather than resuming a session.
 

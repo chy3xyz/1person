@@ -7,14 +7,14 @@ import { Callout } from "fumadocs-ui/components/callout";
 
 Assign an [issue](/issues) to an [agent](/agents) and it works as the **official assignee** until the work is done — it can read the full issue context (description + all [comments](/comments)) and change status, post comments, and edit fields. This is the **most common and heaviest** of 1Person's four trigger paths. The same flow also accepts a [squad](/squads) as the assignee — 1Person then triggers the squad's **leader agent** instead.
 
-| Path | When to use | Changes the issue | Context | Priority | Auto retry |
-|---|---|---|---|---|---|
-| **Assign** | Hand an agent ownership | Changes assignee | Issue + all comments | Inherits from issue | ✓ |
-| [**@-mention**](/mentioning-agents) | Pull it in to take a look | No changes | Issue + trigger comment | Inherits from issue | ✓ |
-| [**Chat**](/chat) | One-to-one conversation outside any issue | No issue involved | Current conversation history | Fixed medium | ✓ |
-| [**Autopilots**](/autopilots) | Scheduled or manual automation | Depends on mode | Depends on mode | Set by autopilot | ✗ |
+| Path | When to use | Changes the issue | Context | Priority |
+|---|---|---|---|---|
+| **Assign** | Hand an agent ownership | Changes assignee | Issue + all comments | Inherits from issue |
+| [**@-mention**](/mentioning-agents) | Pull it in to take a look | No changes | Issue + trigger comment | Inherits from issue |
+| [**Chat**](/chat) | One-to-one conversation outside any issue | No issue involved | Current conversation history | Fixed medium |
+| [**Autopilots**](/autopilots) | Scheduled or manual automation | Depends on mode | Depends on mode | Set by autopilot |
 
-"Auto retry" refers to retries after infrastructure failures (runtime offline, timeout). Business errors on the agent side (for example, the model reporting an error) are not retried. See [**Tasks**](/tasks) for details.
+None of these paths retry on their own: a failed `task` stays failed until you rerun it. See [**Tasks**](/tasks) for details.
 
 ## Assign from the UI
 
@@ -23,7 +23,7 @@ On the issue detail page, click the **Assignee** picker. It lists every member i
 A few rules:
 
 - **Workspace agents** can be assigned by any member; **private agents** can only be assigned by their owner or a workspace admin.
-- You can only assign to agents that have **an online runtime** — agents with no one running them show as unavailable in the picker.
+- The picker lists every non-archived agent. An agent whose runtime is **offline** can still be picked — its `task` then waits in the queue until the daemon comes back.
 - When the issue status is **Backlog**, assigning **does not trigger the agent** — Backlog is a parking lot; the agent only gets enqueued once you move the issue to Todo or In Progress.
 
 ## Assign from the CLI
@@ -39,7 +39,7 @@ When a non-Backlog issue is assigned to an agent, 1Person immediately does the f
 3. The agent starts working and the `task` moves to `running`; on completion it becomes `completed` or `failed`.
 4. During execution the agent can change the issue's status, post comments, and edit fields — these actions appear under the agent's identity.
 
-**If the agent is offline**, the `task` waits in the queue — **it times out and fails after 5 minutes** with reason `runtime_offline`. For retryable sources (assign, @-mention, chat), 1Person automatically re-enqueues it. See [**Tasks**](/tasks) for the full retry rules.
+**If the agent is offline**, the `task` waits in the queue — a queued task has no timeout, so it stays `queued` until a daemon picks it up. See [**Tasks**](/tasks) for the full task lifecycle.
 
 Assigning also auto-subscribes the agent to the issue — but in 1Person **agents do not receive inbox notifications** (only members do). This subscription is internal bookkeeping with no user-visible side effect.
 
@@ -47,14 +47,14 @@ Assigning also auto-subscribes the agent to the issue — but in 1Person **agent
 
 When you change the assignee from Agent A to Agent B:
 
-1. **Everything A has in flight is cancelled** — every `task` in `queued`, `dispatched`, or `running` state is marked `cancelled`.
-2. **B is enqueued a new `task` immediately** (if the issue is not in Backlog and B has an online runtime).
+1. **B is enqueued a new `task` immediately** (if the issue is not in Backlog and B is not archived).
+2. **A's own tasks keep running.** 1Person does not cancel them — an agent that already picked up work on the issue finishes what it took, and its output still lands on the issue.
 
 <Callout type="warning">
-**Reassignment cancels every active `task` on this issue — not just the old assignee's.** If another agent is working on this issue because of an @-mention, its `task` is cancelled too. There is currently no UI action to cancel a single agent's `task` in isolation.
+**A reassignment cancels nothing.** The old assignee's `task` stays `queued`, `dispatched` or `running` until its daemon reports an outcome. Cancel it from the execution log if you want it to stop.
 </Callout>
 
-Unassigning (picking "none" in the picker) marks all active `task` entries as `cancelled` and **does not enqueue a new one**. Existing subscriptions are not cleared automatically — the old assignee stays on the subscription list (but still receives no inbox notifications).
+Unassigning (picking "none" in the picker) enqueues nothing new. Existing subscriptions are not cleared automatically — the old assignee stays on the subscription list (but still receives no inbox notifications).
 
 ## Why only one active `task` per agent per issue
 

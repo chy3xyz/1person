@@ -92,14 +92,14 @@ backend/zserver/zig-out/bin/1p version
 1. 几乎立刻就领走这条任务——服务器通过 WebSocket 推送，兜底的轮询每 15 秒跑一次（任务状态从 `queued` 变 `dispatched`）
 2. 调用对应的 AI 编程工具开始执行（状态变 `running`）
 3. AI 在本地工作——可能会读你的代码目录、执行命令、编辑文件
-4. 结束后把结果发回 1Person（状态变 `completed` 或 `failed`，根据是否自动重试）
+4. 结束后把结果发回 1Person（状态变 `completed` 或 `failed`）
 
 Web 界面会**实时**（通过 WebSocket）显示进度——不需要刷新。
 
 ## 下一步
 
 - [守护进程与运行时](/daemon-runtimes) —— 守护进程怎么运作、运行时概念
-- [执行任务](/tasks) —— 任务生命周期、重试规则
+- [执行任务](/tasks) —— 任务生命周期、重跑
 - [AI 编程工具对照](/providers) —— 13 款工具的能力差异
 - [桌面应用](/desktop-app) —— 不想自己跑守护进程的话
 - [Self-Host 快速上手](/self-host-quickstart) —— 在自己服务器上跑一套

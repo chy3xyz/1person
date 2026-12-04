@@ -93,7 +93,7 @@ The session resumption mechanism is covered in [Tasks](/tasks#can-a-task-continu
 |---|---|---|
 | ❌ Not implemented | All 13 | The daemon never hands a session id to the CLI, so every task starts from a clean context |
 
-**For your decision**: a workflow that needs the agent to keep context across tasks (failure retries, manual reruns, conversational iteration) does not get that from the CLI today, on any tool. [Chat](/chat) keeps its context a different way — the server renders the conversation into the prompt, so the agent reads the history instead of resuming a session.
+**For your decision**: a workflow that needs the agent to keep context across tasks (a rerun after a failure, conversational iteration) does not get that from the CLI today, on any tool. [Chat](/chat) keeps its context a different way — the server renders the conversation into the prompt, so the agent reads the history instead of resuming a session.
 
 ## MCP configuration: accepted, not passed through
 

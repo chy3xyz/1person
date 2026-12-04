@@ -7,14 +7,14 @@ import { Callout } from "fumadocs-ui/components/callout";
 
 把 [issue](/issues) 分配给 [智能体](/agents)，它会作为**正式负责人**一直工作到结束——能读到 issue 的完整上下文（描述 + 所有 [评论](/comments)），也能改状态、发评论、改字段。这是 1Person 四种触发方式里**最常见也最"重"**的一种。同样的流程也接受 [小队（squad）](/squads) 作为 assignee——这种情况下 1Person 会触发小队的**队长智能体**。
 
-| 方式 | 何时用 | 改 issue | 上下文 | 优先级 | 自动重试 |
-|---|---|---|---|---|---|
-| **分配** | 让智能体正式负责 | 改 assignee | issue + 全部 comments | 继承 issue | ✓ |
-| [**@ 提及**](/mentioning-agents) | 评论里让它看一眼 | 都不改 | issue + 触发评论 | 继承 issue | ✓ |
-| [**对话**](/chat) | 独立于 issue 的一对一聊天 | 不涉及 issue | 当前对话历史 | 固定中 | ✓ |
-| [**Autopilots**](/autopilots) | 定时 / 手动自动化 | 视模式 | 视模式 | autopilot 自定 | ✗ |
+| 方式 | 何时用 | 改 issue | 上下文 | 优先级 |
+|---|---|---|---|---|
+| **分配** | 让智能体正式负责 | 改 assignee | issue + 全部 comments | 继承 issue |
+| [**@ 提及**](/mentioning-agents) | 评论里让它看一眼 | 都不改 | issue + 触发评论 | 继承 issue |
+| [**对话**](/chat) | 独立于 issue 的一对一聊天 | 不涉及 issue | 当前对话历史 | 固定中 |
+| [**Autopilots**](/autopilots) | 定时 / 手动自动化 | 视模式 | 视模式 | autopilot 自定 |
 
-"自动重试"指基础设施故障（运行时离线、超时）导致的重试；智能体侧业务错误（比如模型自己报错）不会自动重试。详见 [**执行任务**](/tasks)。
+这些路径都不会自己重试：失败的 `task` 会一直停在失败状态，直到你重跑它。详见 [**执行任务**](/tasks)。
 
 ## 在界面里分配
 
@@ -23,7 +23,7 @@ import { Callout } from "fumadocs-ui/components/callout";
 几条规则：
 
 - **工作区智能体**任何成员都能分配；**私人智能体**只有它的 owner 或工作区 admin 能分配
-- 只能分配给**有在线运行时**的智能体——没人在跑的智能体，picker 会提示不可选
+- 选择器会列出所有未归档的智能体。运行时**离线**的智能体照样可以选——它的 `task` 会在队列里等着，直到守护进程回来
 - Issue 状态是 **Backlog** 时，分配**不会立刻触发**智能体——Backlog 是停泊场，切到 Todo / In Progress 才会真正入队
 
 ## 命令行能做什么
@@ -39,7 +39,7 @@ CLI 没有分配 issue 的命令。CLI 只能列出 issue（`1p issues --workspa
 3. 智能体开始执行，`task` 转成 `running`；完成后转成 `completed` / `failed`
 4. 执行过程中智能体可以改 issue 状态、发评论、改字段——这些动作以智能体的身份出现
 
-**如果智能体离线**，`task` 会在队列里等——**5 分钟没被领走就超时失败**，失败原因 `runtime_offline`。对可重试的来源（分配、@ 提及、对话），1Person 会自动重新排队；完整重试规则见 [**执行任务**](/tasks)。
+**如果智能体离线**，`task` 会在队列里等——排队中的任务没有超时，会一直停在 `queued`，直到有守护进程来领。完整任务生命周期见 [**执行任务**](/tasks)。
 
 分配还会自动把这个智能体加进 issue 的订阅列表——但 1Person 里**智能体不接收 inbox 通知**（只有成员收）。这个订阅只是内部 bookkeeping，用户侧没有可见的副作用。
 
@@ -47,14 +47,14 @@ CLI 没有分配 issue 的命令。CLI 只能列出 issue（`1p issues --workspa
 
 把 assignee 从 Agent A 换成 Agent B 时：
 
-1. **A 这边在跑的一切都被取消**——所有 `queued` / `dispatched` / `running` 状态的 `task` 都被标记 `cancelled`
-2. **B 立刻被入队一个新 `task`**（如果 issue 不是 Backlog 且 B 有在线运行时）
+1. **B 立刻被入队一个新 `task`**（如果 issue 不是 Backlog 且 B 未被归档）
+2. **A 自己的任务继续跑。** 1Person 不会取消它们——已经领走这个 issue 上工作的智能体会把它做完，产出照样落在这个 issue 上
 
 <Callout type="warning">
-**换分配人会 cancel 掉这个 issue 上所有活跃的 `task`——不只是旧 assignee 的**。如果另一个智能体因为 @ 提及也正在这个 issue 上干活，它的 `task` 也会被一并取消。目前没有只 cancel 单个智能体 `task` 的 UI 操作。
+**换分配人不会取消任何东西。** 旧 assignee 的 `task` 会保持 `queued`、`dispatched` 或 `running`，直到它的守护进程上报结果。想让它停下，去执行日志里取消。
 </Callout>
 
-取消分配（在 picker 里选"无"）把所有活跃 `task` 标记 `cancelled`，**不入队新的**。已有的订阅关系不会自动清除——旧 assignee 仍留在订阅名单里（但同样收不到 inbox 通知）。
+取消分配（在 picker 里选"无"）**不入队新的**。已有的订阅关系不会自动清除——旧 assignee 仍留在订阅名单里（但同样收不到 inbox 通知）。
 
 ## 为什么同一 issue 同时只能一个活跃 `task`
 

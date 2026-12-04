@@ -269,12 +269,12 @@ Every trigger produces a **run record**, visible on the "History" tab of the aut
 ## What happens when an autopilot fails
 
 <Callout type="warning">
-**Autopilot failures are not auto-retried and do not send inbox notifications.** A failure leaves a `failed` entry in run history — no system-level re-enqueue like assign or @-mention, and no notification to anyone. If the autopilot is periodic, **the next cron fire will trigger a new run**, but the failed work is not automatically re-run.
+**Autopilot failures do not send inbox notifications.** A failure leaves a `failed` entry in run history — no notification to anyone. If the autopilot is periodic, **the next cron fire will trigger a new run**, but the failed work is not re-run.
 
 If an autopilot is important, design your own monitoring — for example, have the agent post a comment on success, and catch failures by noticing missing comments.
 </Callout>
 
-Why no auto-retry: autopilots are already periodic, so adding system-level retries stacks on top of the next scheduled run and creates duplicate executions. Leaving the schedule entirely to cron keeps it clean.
+Why the next run is a fresh one rather than a retry: autopilots are already periodic, so a retry would stack on top of the next scheduled run and create duplicate executions. Leaving the schedule entirely to cron keeps it clean.
 
 ## What's not yet available
 

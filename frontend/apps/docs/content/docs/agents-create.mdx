@@ -96,11 +96,11 @@ New agents default to `private`.
 
 ## Concurrency limit
 
-**Concurrency limit** (`max_concurrent_tasks`) controls how many tasks this agent can run in parallel at once. The default is **6**. New tasks that hit the cap queue up — they aren't rejected.
+**Concurrency limit** (`max_concurrent_tasks`) is how many tasks this agent is expected to run at once. The default is **6**, and you can change it on the agent's detail page.
 
-This is only the "agent layer" of a two-tier limit — the daemon itself enforces a broader cap (default 20), and whichever is tighter wins. Details in [Daemon and runtimes → How many tasks can run in parallel](/daemon-runtimes#how-many-tasks-can-run-in-parallel).
+The server stores the value and the UI shows it as the agent's capacity — the `running / capacity` ratio on the agent list. **It does not gate anything yet**: no check runs against it before a task is handed to a daemon, so a task never waits for this number, and changing it affects nothing that is already running or queued.
 
-Changing this value **does not cancel tasks already running** — it only applies to the next task about to be picked up.
+What does limit the work is the daemon, and it runs one task at a time. Details in [Daemon and runtimes → How many tasks can run in parallel](/daemon-runtimes#how-many-tasks-can-run-in-parallel).
 
 ## Attaching domain expertise: Skills
 

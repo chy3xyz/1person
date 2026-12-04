@@ -38,11 +38,11 @@ curl -i http://<server-host>:8080/readyz  # 连同 DB + migration readiness 一�
 
 **可能原因**（按触发概率排）：
 
-1. **智能体并发上限已满** —— 该 agent 的 `max_concurrent_tasks`（默认 6）已经被其他正在跑的任务占满
-2. **同一 issue 上有另一个同 agent 的任务还没结束** —— 同 agent × 同 issue 强制串行（防止重复执行）
-3. **智能体已经被 archive** —— 被归档后新任务仍能入队，但无法被 claim，会卡到 5 分钟超时（code-issue G-01）
-4. **Daemon 没在当前工作区注册该 runtime** —— 重启 daemon 或在 UI 重新选一次 runtime
-5. **守护进程失联** —— 最近 45 秒没心跳。运行时还显示 `online` 也可能是刚失联
+1. **没有守护进程在服务这个运行时** —— 守护进程没跑，或者它从没在当前工作区注册过这个运行时。重启守护进程，或在 UI 里重新选一次运行时
+2. **守护进程没找到任何 AI 编程工具** —— 一款都没找到的守护进程注册时不带 `agent_tasks` 能力，服务端因此不会给它派活。装一款支持的工具，然后重启守护进程
+3. **守护进程正忙着上一个任务** —— 守护进程一次只跑一个任务，所以一个长任务会把后面的队列堵住
+4. **智能体已经被 archive** —— 归档会取消该智能体排队中的任务；把新 issue 指派给已归档智能体根本不会开始运行
+5. **守护进程失联** —— 最近 150 秒没心跳。运行时还显示 `online` 也可能是刚失联
 
 **怎么查**：
 
@@ -52,14 +52,14 @@ curl -i http://<server-host>:8080/readyz  # 连同 DB + migration readiness 一�
 1p issues --workspace_id <workspace-uuid>   # 列出工作区里的 issue
 ```
 
-服务器侧（self-host）可以 grep `"no_tasks"` / `"no_capacity"` 看 claim 的结果。
+服务器侧（self-host）可以看：服务端把工作交给运行时时会打印 `queued agent task for issue … (agent …)`，守护进程自己的终端在开始一个任务时会打印 `AGENT task id=…`。
 
 **怎么修**：
 
-- 并发打满 → 等现有任务跑完，或在智能体的设置里提升上限（最大并发任务数）
-- 同 issue 串行 → 等前一个任务结束，或改分给不同 agent
-- Agent 被 archive → 去 Web 端的 **Agents** 页面把它恢复
-- Runtime 未注册 → Ctrl-C 停掉守护进程再跑一次 `1p daemon`；它启动时会重新注册
+- 运行时上没有守护进程 → Ctrl-C 停掉守护进程再跑一次 `1p daemon`；它启动时会重新注册
+- 没检测到 AI 编程工具 → 装一款支持的工具（见 [安装一个 Agent 运行时](/install-agent-runtime)）并重启守护进程
+- 守护进程正忙 → 等正在跑的任务结束
+- 智能体已归档 → 去 Web 端的 **Agents** 页面把它恢复
 
 ## WebSocket 连不上
 
@@ -252,7 +252,7 @@ ERROR: refusing to drop legacy daily rollups:
 
 ## 端口冲突
 
-**症状**：`make server` 或 `1p daemon` 启动失败，报 `address already in use`。
+**症状**：`make server` 启动失败，报 `address already in use`。
 
 **可能原因**：
 
@@ -260,7 +260,7 @@ ERROR: refusing to drop legacy daily rollups:
 2. **Web dev server 端口冲突**（`3000` / `5173`）
 3. **端口权限不足**（绑 `< 1024` 的 privileged port 需要 sudo）
 
-独立的守护进程不绑任何本地端口——它只往外拨号连服务器。
+独立的守护进程不绑任何本地端口——它只往外拨号连服务器，所以端口冲突从来不会让 `1p daemon` 失败。
 
 **怎么查**：
 

@@ -38,11 +38,11 @@ The daemon's own output is in the terminal you started it in — read it for the
 
 **Likely causes** (ordered by frequency):
 
-1. **Agent concurrency limit reached** — this agent's `max_concurrent_tasks` (default 6) is fully occupied by other running tasks
-2. **Another task from the same agent is still running on the same issue** — same agent × same issue is forced to run sequentially (prevents duplicate execution)
-3. **Agent has been archived** — after archival, new tasks still enqueue but can't be claimed, and they time out after 5 minutes (code-issue G-01)
-4. **Daemon hasn't registered this runtime in the current workspace** — restart the daemon or reselect the runtime in the UI
-5. **Daemon disconnected** — no heartbeat in the last 45 seconds. A runtime still showing `online` may reflect a very recent disconnect
+1. **No daemon is serving this runtime** — the daemon is not running, or it never registered this runtime in the current workspace. Restart the daemon or reselect the runtime in the UI
+2. **The daemon found no AI coding tool** — a daemon that finds none advertises no capabilities, and the server then never hands it agent work. Install one of the supported tools and restart the daemon
+3. **The daemon is busy with an earlier task** — a daemon runs one task at a time, so a long-running task holds the queue behind it
+4. **Agent has been archived** — archiving cancels the agent's queued tasks, and assigning a new issue to an archived agent does not start a run at all
+5. **Daemon disconnected** — no heartbeat in the last 150 seconds. A runtime still showing `online` may reflect a very recent disconnect
 
 **How to diagnose**:
 
@@ -52,14 +52,14 @@ The daemon's own output is in the terminal you started it in — read it for the
 1p issues --workspace_id <workspace-uuid>   # list the workspace's issues
 ```
 
-On the server side (self-host), grep for `"no_tasks"` / `"no_capacity"` to see the claim outcome.
+On the server side (self-host), the server logs `queued agent task for issue … (agent …)` when it hands work to a runtime, and the daemon's own terminal shows `AGENT task id=…` when it starts one.
 
 **How to fix**:
 
-- Concurrency full → wait for running tasks to finish, or raise the ceiling in the agent's settings (max concurrent tasks)
-- Same-issue serialization → wait for the previous task to finish, or reassign to a different agent
+- No daemon on the runtime → stop the daemon with Ctrl-C and run `1p daemon` again; it re-registers on start
+- No AI coding tool detected → install one of the supported tools (see [Install an agent runtime](/install-agent-runtime)) and restart the daemon
+- Daemon busy → wait for the running task to finish
 - Agent archived → restore it on the **Agents** page in the web app
-- Runtime not registered → stop the daemon with Ctrl-C and run `1p daemon` again; it re-registers on start
 
 ## WebSocket can't connect
 
@@ -253,7 +253,7 @@ Since MUL-2957 the migrate command runs an idempotent monthly-slice backfill (un
 
 ## Port conflicts
 
-**Symptom**: `make server` or `1p daemon` fails with `address already in use`.
+**Symptom**: `make server` fails with `address already in use`.
 
 **Likely causes**:
 
@@ -261,7 +261,7 @@ Since MUL-2957 the migrate command runs an idempotent monthly-slice backfill (un
 2. **Web dev server port conflict** (`3000` / `5173`)
 3. **Insufficient privileges for the port** (binding a privileged port `< 1024` requires sudo)
 
-The standalone daemon binds no local port — it dials out to the server.
+The standalone daemon binds no local port — it dials out to the server, so a port conflict never stops `1p daemon`.
 
 **How to diagnose**:
 
