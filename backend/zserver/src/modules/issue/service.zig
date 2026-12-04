@@ -1583,7 +1583,8 @@ pub fn rerun(ctx: *zfinal.Context) !void {
                 .created_at = now_str,
             });
             queueRerunAgentTask(ctx, workspace_id, issue_id, task_id, resp);
-            try response.ok(ctx, resp);        } else {
+            try response.ok(ctx, resp);
+        } else {
             try response.err(ctx, .not_found, "issue not found", 40401);
         }
         return;
