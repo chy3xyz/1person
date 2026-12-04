@@ -54,7 +54,7 @@ To run the work again, use a **rerun** (next section).
 A **rerun** is what the retry button in the execution log triggers, and what `POST /api/issues/{id}/rerun` does. It:
 
 - Puts the issue back to `todo`, so it reads as "needs another look" on the board
-- Cancels the target agent's own **queued** tasks on that issue, so clicking retry twice leaves one run behind instead of two — a task the daemon already picked up keeps running
+- Cancels the target agent's own **pending** tasks on that issue — the ones still `queued` or `dispatched` — so clicking retry twice leaves one run behind instead of two, and so the new task can take the slot the "one pending task per issue and agent" rule holds. A task the daemon is already **running** is left alone; the fresh task waits behind it
 - Queues a **brand-new** task for the agent, the same way an assignment queues one
 
 Which agent runs is decided by the request:
