@@ -27,6 +27,7 @@ const attachment = @import("../../modules/attachment/service.zig");
 const model = @import("model.zig");
 const common_mem = @import("../../common/mem.zig");
 const common_ctx = @import("../../common/ctx.zig");
+const daemon_notify = @import("../../daemon_notify.zig");
 
 const log = std.log.scoped(.chat_service);
 
@@ -535,6 +536,27 @@ pub fn sendChatMessage(ctx: *zfinal.Context) !void {
         return;
     };
 
+    // The daemon that serves the runtime is woken up when the task is
+    // queued, so it claims the task right away instead of waiting for its
+    // next claim poll (15s by default).
+    //
+    // The notify runs in a defer, after the pooled connection went back:
+    // it writes to the daemon's socket, and a socket write must never
+    // happen while a connection is held. The two values are copied because
+    // the ones the DB path has point into result sets that die with the
+    // block.
+    var notify_runtime: ?[]const u8 = null;
+    var notify_task: ?[]const u8 = null;
+    defer {
+        if (notify_runtime) |r| allocator.free(r);
+        if (notify_task) |t| allocator.free(t);
+    }
+    defer {
+        if (notify_runtime) |rid| {
+            if (notify_task) |tid| daemon_notify.notifyTaskAvailable(rid, tid);
+        }
+    }
+
     if (model.borrowDb()) |d| {
         defer deps.releaseBack(d);
 
@@ -589,6 +611,11 @@ pub fn sendChatMessage(ctx: *zfinal.Context) !void {
         }
         const task_id = task_res.rows.items[0].getText(0) orelse "";
         const task_created_at = task_res.rows.items[0].getText(1) orelse "";
+
+        if (runtime_id) |rid| {
+            notify_runtime = allocator.dupe(u8, rid) catch null;
+            notify_task = allocator.dupe(u8, task_id) catch null;
+        }
 
         try d.execParams(
             "UPDATE chat_message SET task_id = $1::uuid WHERE id = $2::uuid",

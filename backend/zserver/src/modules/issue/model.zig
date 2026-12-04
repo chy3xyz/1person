@@ -36,6 +36,7 @@ const SqlParam = zfinal.SqlParam;
 const deps = @import("../../deps.zig");
 const common_mem = @import("../../common/mem.zig");
 const sql = @import("../../common/sql.zig");
+const daemon_notify = @import("../../daemon_notify.zig");
 const comment_model = @import("../comment/model.zig");
 const attachment = @import("../attachment/service.zig");
 
@@ -1384,24 +1385,36 @@ pub fn enqueueAgentTask(
     issue_id: []const u8,
     initiator_id: []const u8,
 ) ?[]const u8 {
-    const db = borrowDb() orelse return null;
-    defer deps.releaseBack(db);
-    var rs = db.queryParams(
-        "INSERT INTO agent_task_queue " ++
-            "(agent_id, runtime_id, issue_id, status, priority, initiator_user_id) " ++
-            "VALUES ($1::uuid, $2::uuid, NULLIF($3, '')::uuid, 'queued', 0, NULLIF($4, '')::uuid) " ++
-            "RETURNING id",
-        &[_]SqlParam{
-            .{ .text = agent_id },
-            .{ .text = runtime_id },
-            .{ .text = issue_id },
-            .{ .text = initiator_id },
-        },
-    ) catch return null;
-    defer rs.deinit();
-    if (rs.rows.items.len == 0) return null;
-    const raw = rs.rows.items[0].getText(0) orelse return null;
-    return allocator.dupe(u8, raw) catch null;
+    // The insert runs in its own scope so the pooled connection goes back
+    // before the notify below: the notify writes to the daemon's socket,
+    // and a socket write must never happen while a connection is held.
+    const task_id = blk: {
+        const db = borrowDb() orelse return null;
+        defer deps.releaseBack(db);
+        var rs = db.queryParams(
+            "INSERT INTO agent_task_queue " ++
+                "(agent_id, runtime_id, issue_id, status, priority, initiator_user_id) " ++
+                "VALUES ($1::uuid, $2::uuid, NULLIF($3, '')::uuid, 'queued', 0, NULLIF($4, '')::uuid) " ++
+                "RETURNING id",
+            &[_]SqlParam{
+                .{ .text = agent_id },
+                .{ .text = runtime_id },
+                .{ .text = issue_id },
+                .{ .text = initiator_id },
+            },
+        ) catch return null;
+        defer rs.deinit();
+        if (rs.rows.items.len == 0) return null;
+        const raw = rs.rows.items[0].getText(0) orelse return null;
+        break :blk (allocator.dupe(u8, raw) catch null) orelse return null;
+    };
+
+    // Wake the daemon that serves this runtime: it claims the task over
+    // HTTP right away instead of waiting for its next claim poll (15s by
+    // default). Best-effort - a daemon that is not connected at this
+    // moment still picks the task up on the next poll.
+    daemon_notify.notifyTaskAvailable(runtime_id, task_id);
+    return task_id;
 }
 
 /// Queue the agent task a rerun is supposed to start.

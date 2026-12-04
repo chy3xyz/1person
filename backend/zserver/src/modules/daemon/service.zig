@@ -543,9 +543,12 @@ pub fn daemonWebSocket(ctx: *zfinal.Context) !void {
     defer daemon_notify.unregister(runtime_ids.items, &ws);
 
     // Frame loop: answer `daemon:heartbeat` with `daemon:heartbeat_ack`
-    // and treat any text frame as liveness. Mirrors the subset of the
-    // Go daemonws protocol that zserver supports (task push is not
-    // wired yet — daemons poll claim via HTTP instead).
+    // and treat any text frame as liveness.
+    //
+    // The task push is wired: the connection is registered above, so both
+    // the in-memory task queue and the `agent_task_queue` rows push
+    // `daemon:task_available` on enqueue, and the daemon claims right
+    // away instead of waiting for its next claim poll.
     while (true) {
         const msg = ws.readSmallMessage() catch break;
         switch (msg.opcode) {
