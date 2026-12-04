@@ -1482,7 +1482,17 @@ export class ApiClient {
     });
   }
 
-  async rerunIssue(issueId: string, taskId?: string): Promise<AgentTask> {
+  /**
+   * Put an issue back in the queue for an agent.
+   *
+   * `taskId` names the execution-log row the user clicked: the rerun then
+   * repeats that row's agent, instead of whoever the issue is assigned to
+   * now. Without it the issue's current agent assignee runs.
+   *
+   * The endpoint answers with the issue, not with a task — the new task it
+   * queues shows up in the execution log.
+   */
+  async rerunIssue(issueId: string, taskId?: string): Promise<Issue> {
     return this.fetch(`/api/issues/${issueId}/rerun`, {
       method: "POST",
       body: JSON.stringify(taskId ? { task_id: taskId } : {}),

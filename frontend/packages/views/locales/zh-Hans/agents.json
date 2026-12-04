@@ -468,6 +468,7 @@
   "task_failure": {
     "agent_error": "智能体执行出错",
     "timeout": "task 超时",
+    "codex_semantic_inactivity": "Codex 语义无活动超时",
     "runtime_offline": "守护进程离线",
     "runtime_recovery": "守护进程已重启",
     "manual": "用户取消"

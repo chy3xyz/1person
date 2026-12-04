@@ -24,9 +24,9 @@ import { Markdown } from "@1person/views/common/markdown";
 import { copyText } from "@1person/ui/lib/clipboard";
 import { AttachmentList } from "../../issues/components/comment-card";
 import type { AgentAvailability } from "@1person/core/agents";
-import type { ChatMessage, ChatPendingTask, TaskFailureReason } from "@1person/core/types";
+import type { ChatMessage, ChatPendingTask } from "@1person/core/types";
 import type { ChatTimelineItem } from "@1person/core/chat";
-import { failureReasonLabel } from "../../agents/components/tabs/task-failure";
+import { useFailureReasonLabel } from "../../agents/components/tabs/task-failure";
 import { buildTimeline } from "../../common/task-transcript";
 import { TaskStatusPill } from "./task-status-pill";
 import { formatElapsedMs } from "../lib/format";
@@ -372,11 +372,12 @@ function FailureBubble({
 }) {
   const { t } = useT("chat");
   const [open, setOpen] = useState(false);
+  const failureReasonLabel = useFailureReasonLabel();
   // Map the back-end enum to copy via the shared label table; an unknown
   // reason (e.g. a future enum value the front-end doesn't ship yet)
   // falls back to a generic translated label.
   const label =
-    failureReasonLabel[reason as TaskFailureReason] ??
+    failureReasonLabel(reason) ??
     t(($) => $.message_list.task_failed_fallback);
 
   return (

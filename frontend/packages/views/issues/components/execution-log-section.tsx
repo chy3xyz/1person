@@ -6,7 +6,7 @@ import { Ban, CheckCircle2, ChevronRight, Loader2, RotateCcw, Square, XCircle } 
 import { toast } from "sonner";
 import { api } from "@1person/core/api";
 import { issueKeys } from "@1person/core/issues/queries";
-import type { AgentTask, TaskFailureReason } from "@1person/core/types";
+import type { AgentTask } from "@1person/core/types";
 import { useTimeAgo } from "../../i18n";
 import {
   Tooltip,
@@ -16,7 +16,7 @@ import {
 import { ActorAvatar } from "../../common/actor-avatar";
 import { formatDuration } from "../../agents/components/agent-activity-hover-content";
 import { TranscriptButton } from "../../common/task-transcript";
-import { failureReasonLabel } from "../../agents/components/tabs/task-failure";
+import { useFailureReasonLabel } from "../../agents/components/tabs/task-failure";
 import { useT } from "../../i18n";
 import { TerminateTaskConfirmDialog } from "./terminate-task-confirm-dialog";
 
@@ -364,9 +364,10 @@ export function PastRow({ task, issueId }: { task: AgentTask; issueId: string })
   const label = useStatusLabel(task.status);
   const trigger = useTriggerText(task);
   const time = task.completed_at ? timeAgo(task.completed_at) : "—";
-  const failureLabel =
+  const failureLabel = useFailureReasonLabel();
+  const failureReason =
     task.status === "failed" && task.failure_reason
-      ? failureReasonLabel[task.failure_reason as TaskFailureReason]
+      ? failureLabel(task.failure_reason)
       : null;
   // The label says what kind of failure it was; the daemon's own message
   // says what went wrong. A failed issue run leaves no comment on the
@@ -409,9 +410,9 @@ export function PastRow({ task, issueId }: { task: AgentTask; issueId: string })
           </p>
         )}
       </div>
-      <RowStatus title={failureLabel ?? label}>
+      <RowStatus title={failureReason ?? label}>
         <TaskStatusIcon status={task.status} />
-        <span className="sr-only">{failureLabel ?? label}</span>
+        <span className="sr-only">{failureReason ?? label}</span>
         <span className="text-muted-foreground">{time}</span>
       </RowStatus>
       <RowActions>

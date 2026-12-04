@@ -21,7 +21,6 @@ import type {
   Agent,
   AgentTask,
   Issue,
-  TaskFailureReason,
 } from "@1person/core/types";
 import {
   type AgentActivity,
@@ -37,7 +36,7 @@ import { issueDetailOptions } from "@1person/core/issues/queries";
 import { AppLink } from "../../../navigation";
 import { TranscriptButton } from "../../../common/task-transcript";
 import { taskStatusConfig } from "../../config";
-import { failureReasonLabel } from "./task-failure";
+import { useFailureReasonLabel } from "./task-failure";
 import { Sparkline } from "../sparkline";
 import { useT, useTimeAgo } from "../../../i18n";
 
@@ -427,11 +426,11 @@ export function TaskRow({
         : "—";
 
   // Failure reason. The back-end emits "" on non-failed tasks (omitempty
-  // strips it on the wire) so the truthy guard is the right shape; the
-  // cast is safe because the back-end only emits one of the enum values.
-  const failureLabel =
+  // strips it on the wire) so the truthy guard is the right shape.
+  const failureLabel = useFailureReasonLabel();
+  const failureReason =
     task.status === "failed" && task.failure_reason
-      ? failureReasonLabel[task.failure_reason as TaskFailureReason]
+      ? failureLabel(task.failure_reason)
       : null;
 
   // The label says what kind of failure it was. The daemon's own message
@@ -516,10 +515,10 @@ export function TaskRow({
               <span>{durationText}</span>
             </>
           )}
-          {failureLabel && (
+          {failureReason && (
             <>
               <Sep />
-              <span className="text-destructive">{failureLabel}</span>
+              <span className="text-destructive">{failureReason}</span>
             </>
           )}
         </div>

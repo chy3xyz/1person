@@ -460,6 +460,7 @@
   "task_failure": {
     "agent_error": "エージェント実行エラー",
     "timeout": "タスクがタイムアウトしました",
+    "codex_semantic_inactivity": "Codex のセマンティック不活性がタイムアウトしました",
     "runtime_offline": "デーモンがオフライン",
     "runtime_recovery": "デーモンが再起動しました",
     "manual": "ユーザーがキャンセルしました"
