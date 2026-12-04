@@ -19,7 +19,10 @@
 //!
 //! The trigger preview (`POST /api/issues/:id/comments/trigger-preview`)
 //! and the comment create path both resolve through here, so the chips the
-//! user sees before sending describe exactly what happens after.
+//! user sees before sending name the same agents the comment will act on.
+//! An agent that already has a pending task on the issue is left out of
+//! both: the database allows one task per (issue, agent), so it would not
+//! run a second time.
 
 const std = @import("std");
 const zfinal = @import("zfinal");
