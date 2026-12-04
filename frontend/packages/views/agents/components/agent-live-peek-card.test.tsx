@@ -165,7 +165,6 @@ beforeEach(() => {
     workload: "idle",
     runningCount: 0,
     queuedCount: 0,
-    capacity: 1,
   };
 });
 
@@ -189,7 +188,6 @@ describe("AgentLivePeekCard", () => {
       workload: "working",
       runningCount: 1,
       queuedCount: 0,
-      capacity: 1,
     };
 
     renderCard();
@@ -207,7 +205,6 @@ describe("AgentLivePeekCard", () => {
       workload: "idle",
       runningCount: 0,
       queuedCount: 0,
-      capacity: 1,
     };
     mockSnapshot.current = [
       makeTask({
@@ -237,7 +234,6 @@ describe("AgentLivePeekCard", () => {
       workload: "idle",
       runningCount: 0,
       queuedCount: 0,
-      capacity: 1,
     };
     mockSnapshot.current = [
       makeTask({
