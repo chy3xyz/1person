@@ -94,13 +94,13 @@ describe("ConnectRemoteDialog", () => {
     // commands. There is no `setup` command, and no `daemon status` or
     // `daemon logs` subcommand.
     expect(baseElement).toHaveTextContent(
-      "1p login --server_url https://api.1person.xyz --email me@example.com",
+      "1person login --server_url https://api.1person.xyz --email me@example.com",
     );
     expect(baseElement).toHaveTextContent(
-      "1p pair --workspace_id <workspace-uuid>",
+      "1person pair --workspace_id <workspace-uuid>",
     );
     expect(baseElement).toHaveTextContent(
-      "1p daemon --runtime_id <runtime-uuid>",
+      "1person daemon --runtime_id <runtime-uuid>",
     );
     expect(baseElement).not.toHaveTextContent("1person setup");
     expect(baseElement).not.toHaveTextContent("1person daemon start");
@@ -110,6 +110,19 @@ describe("ConnectRemoteDialog", () => {
     expect(baseElement).not.toHaveTextContent("1person login --token");
   });
 
+  it("uses the binary name the install step actually produces", () => {
+    const { baseElement } = renderDialog();
+
+    // The dialog's first step runs the install script, which puts the
+    // binary on PATH as `1person`. The CLI calls itself `1p` when it is
+    // built from source, so the commands have to use the installed name —
+    // `1p` would be "command not found" on the machine the user just set
+    // up.
+    expect(baseElement).not.toHaveTextContent("1p login");
+    expect(baseElement).not.toHaveTextContent("1p pair");
+    expect(baseElement).not.toHaveTextContent("1p daemon");
+  });
+
   it("uses the self-host server URL from runtime config", () => {
     const { baseElement } = renderDialog({
       daemonServerUrl: "https://api.example.com/",
@@ -117,7 +130,7 @@ describe("ConnectRemoteDialog", () => {
     });
 
     expect(baseElement).toHaveTextContent(
-      "1p login --server_url https://api.example.com --email me@example.com",
+      "1person login --server_url https://api.example.com --email me@example.com",
     );
     // The CLI never stores an app URL, so it must not appear in the
     // command — the old `config set app_url` line had nothing behind it.
@@ -128,7 +141,7 @@ describe("ConnectRemoteDialog", () => {
     const { baseElement } = renderDialog();
 
     const code = Array.from(baseElement.querySelectorAll("code")).find((node) =>
-      node.textContent?.includes("1p login"),
+      node.textContent?.includes("1person login"),
     );
 
     expect(code).toHaveClass(...ligatureClasses);
@@ -138,7 +151,7 @@ describe("ConnectRemoteDialog", () => {
     const { baseElement } = renderDialog();
 
     const code = Array.from(baseElement.querySelectorAll("code")).find((node) =>
-      node.textContent?.includes("1p config"),
+      node.textContent?.includes("1person config"),
     );
 
     expect(code).toHaveClass(...ligatureClasses);

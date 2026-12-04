@@ -173,7 +173,7 @@
     "step2_label": "Log in",
     "step2_hint": "The CLI asks for your email and the verification code the server sends to it.",
     "step3_label": "Mint a daemon token",
-    "step3_hint": "Run 1p workspaces to find your workspace id, then pair the token to it.",
+    "step3_hint": "Run 1person workspaces to find your workspace id, then pair the token to it.",
     "step4_label": "Start the daemon",
     "step4_hint": "Runs in the foreground — leave the terminal open. Use the same runtime id every time, so the server keeps recognising the machine.",
     "live_listening": "Waiting for your computer",

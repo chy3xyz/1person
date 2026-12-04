@@ -139,7 +139,7 @@ export function createKoDict(allowSignup: boolean): LandingDict {
         {
           title: "CLI 설치하고 내 컴퓨터 연결하기",
           description:
-            "1p login으로 이메일 로그인을 하고 1p daemon으로 워커 루프를 시작하세요. 데몬은 이 기기에 설치된 AI 코딩 도구(OpenCode, Claude Code, Codex, DeepSeek Harness, Pi)를 찾아 처음 발견한 것을 런타임으로 등록합니다.",
+            "1person login으로 이메일 로그인을 하고 1person daemon으로 워커 루프를 시작하세요. 데몬은 이 기기에 설치된 AI 코딩 도구(OpenCode, Claude Code, Codex, DeepSeek Harness, Pi)를 찾아 처음 발견한 것을 런타임으로 등록합니다.",
         },
         {
           title: "첫 에이전트 만들기",

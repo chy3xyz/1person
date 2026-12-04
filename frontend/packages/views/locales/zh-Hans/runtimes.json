@@ -161,7 +161,7 @@
     "step2_label": "登录",
     "step2_hint": "CLI 会问你的邮箱，以及服务端发到该邮箱的验证码。",
     "step3_label": "签发守护进程令牌",
-    "step3_hint": "先跑 1p workspaces 查到工作区 id，再把令牌配对到它上面。",
+    "step3_hint": "先跑 1person workspaces 查到工作区 id，再把令牌配对到它上面。",
     "step4_label": "启动守护进程",
     "step4_hint": "它在前台运行——终端要保持打开。每次都用同一个运行时 id，服务端才会认出是同一台机器。",
     "live_listening": "等待你的电脑",

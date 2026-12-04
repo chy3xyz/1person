@@ -139,7 +139,7 @@ export function createJaDict(allowSignup: boolean): LandingDict {
         {
           title: "CLI をインストールしてマシンを接続",
           description:
-            "1p login でメールアドレスからログインし、1p daemon でワーカーループを起動します。デーモンはこのマシンにインストールされた AI コーディングツール(OpenCode、Claude Code、Codex、DeepSeek Harness、Pi)を検出し、最初に見つかったものをランタイムとして登録します。",
+            "1person login でメールアドレスからログインし、1person daemon でワーカーループを起動します。デーモンはこのマシンにインストールされた AI コーディングツール(OpenCode、Claude Code、Codex、DeepSeek Harness、Pi)を検出し、最初に見つかったものをランタイムとして登録します。",
         },
         {
           title: "最初のエージェントを作成",

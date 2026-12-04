@@ -20,7 +20,7 @@ describe("CliInstallInstructions", () => {
       </I18nProvider>,
     );
 
-    expect(screen.getByText("1p login --email you@example.com")).toHaveClass(
+    expect(screen.getByText("1person login --email you@example.com")).toHaveClass(
       ...ligatureClasses,
     );
   });
@@ -35,11 +35,28 @@ describe("CliInstallInstructions", () => {
     // The CLI is flat — login, pair and daemon are three separate
     // commands. There is no `setup` command.
     expect(
-      screen.getByText("1p pair --workspace_id <workspace-uuid>"),
+      screen.getByText("1person pair --workspace_id <workspace-uuid>"),
     ).toBeTruthy();
     expect(
-      screen.getByText("1p daemon --runtime_id <runtime-uuid>"),
+      screen.getByText("1person daemon --runtime_id <runtime-uuid>"),
     ).toBeTruthy();
     expect(screen.queryByText("1person setup")).toBeNull();
+  });
+
+  it("uses the binary name the install step actually produces", () => {
+    render(
+      <I18nProvider locale="en" resources={TEST_RESOURCES}>
+        <CliInstallInstructions />
+      </I18nProvider>,
+    );
+
+    // Step 1 runs the install script, which puts the binary on PATH as
+    // `1person`. The CLI calls itself `1p` when it is built from source,
+    // so the commands after step 1 have to use the installed name — `1p`
+    // would be "command not found" on the machine the user just set up.
+    expect(
+      screen.getByText("1person login --email you@example.com"),
+    ).toBeTruthy();
+    expect(screen.queryByText("1p login --email you@example.com")).toBeNull();
   });
 });

@@ -4,19 +4,13 @@ import { useState } from "react";
 import { Check, Copy, Terminal } from "lucide-react";
 import { copyText } from "@1person/ui/lib/clipboard";
 import { useLocale } from "../../i18n";
-
-const INSTALL_CMD =
-  "curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.sh | bash";
-const LOGIN_CMD = "1p login --email you@example.com";
-const PAIR_CMD = "1p pair --workspace_id <workspace-uuid>";
-const DAEMON_CMD = "1p daemon --runtime_id <runtime-uuid>";
+import { DAEMON_CMD, INSTALL_CMD, LOGIN_CMD, PAIR_CMD } from "./cli-commands";
 
 /**
  * Scenario-first CLI section. Copy leans into servers / remote dev
  * boxes / headless setups rather than positioning CLI as a
- * lightweight Desktop. The commands are the ones the CLI actually has:
- * it is flat, so logging in, minting a daemon token and running the
- * daemon are three separate commands.
+ * lightweight Desktop. The commands themselves live in `cli-commands.ts`,
+ * where they can be tested without rendering the page.
  */
 export function CliSection() {
   const { t } = useLocale();

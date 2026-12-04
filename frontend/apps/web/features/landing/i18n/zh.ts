@@ -136,7 +136,7 @@ export function createZhDict(allowSignup: boolean): LandingDict {
       {
         title: "\u5b89\u88c5 CLI \u5e76\u8fde\u63a5\u4f60\u7684\u673a\u5668",
         description:
-          "先跑 1p login 用邮箱登录，再跑 1p daemon 启动工作循环——它会探测本机装的 AI 编程工具（OpenCode、Claude Code、Codex、DeepSeek Harness、Pi），把找到的那一款注册成运行时。",
+          "先跑 1person login 用邮箱登录，再跑 1person daemon 启动工作循环——它会探测本机装的 AI 编程工具（OpenCode、Claude Code、Codex、DeepSeek Harness、Pi），把找到的那一款注册成运行时。",
       },
       {
         title: "\u521b\u5efa\u4f60\u7684\u7b2c\u4e00\u4e2a 智能体",

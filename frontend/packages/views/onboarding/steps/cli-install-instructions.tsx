@@ -10,9 +10,9 @@ import { useT } from "../../i18n";
 
 const INSTALL_CMD =
   "curl -fsSL https://raw.githubusercontent.com/chy3xyz/1person/main/scripts/install.sh | bash";
-const LOGIN_CMD = "1p login --email you@example.com";
-const PAIR_CMD = "1p pair --workspace_id <workspace-uuid>";
-const DAEMON_CMD = "1p daemon --runtime_id <runtime-uuid>";
+const LOGIN_CMD = "1person login --email you@example.com";
+const PAIR_CMD = "1person pair --workspace_id <workspace-uuid>";
+const DAEMON_CMD = "1person daemon --runtime_id <runtime-uuid>";
 
 function CopyButton({ text }: { text: string }) {
   const { t } = useT("onboarding");
@@ -73,6 +73,11 @@ function Step({ n, label, cmd }: { n: number; label: string; cmd: string }) {
  * token for one workspace, and `daemon` runs the worker loop in the
  * foreground. Hardcoded because there's nothing environmental to infer —
  * the server URL and the email are the caller's to fill in.
+ *
+ * The binary is called `1person` here because that is the name step 1 puts
+ * on PATH. The CLI calls itself `1p` when it is built from source, so the
+ * source-build name would be "command not found" on the machine the user
+ * just installed it on.
  */
 export function CliInstallInstructions() {
   const { t } = useT("onboarding");

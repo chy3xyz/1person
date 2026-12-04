@@ -136,7 +136,7 @@ export function createEnDict(allowSignup: boolean): LandingDict {
       {
         title: "Install the CLI & connect your machine",
         description:
-          "Run 1p login to sign in with your email, then 1p daemon to start the worker loop \u2014 it detects the AI coding tools installed on this machine (OpenCode, Claude Code, Codex, DeepSeek Harness, Pi) and registers the one it finds as a runtime.",
+          "Run 1person login to sign in with your email, then 1person daemon to start the worker loop \u2014 it detects the AI coding tools installed on this machine (OpenCode, Claude Code, Codex, DeepSeek Harness, Pi) and registers the one it finds as a runtime.",
       },
       {
         title: "Create your first agent",

@@ -41,12 +41,12 @@ function normalizeCommandURL(url: string | undefined) {
  * The CLI is flat — `login`, `pair` and `daemon` are three separate
  * commands, not one `setup`:
  *
- *   1. `1p login` authenticates with an email verification code and
+ *   1. `1person login` authenticates with an email verification code and
  *      stores the session token. `--server_url` points it at a backend
  *      other than the local default.
- *   2. `1p pair` mints a daemon token bound to one workspace and stores
+ *   2. `1person pair` mints a daemon token bound to one workspace and stores
  *      it under that workspace.
- *   3. `1p daemon` runs the worker loop in the foreground, using the
+ *   3. `1person daemon` runs the worker loop in the foreground, using the
  *      stored token. `--runtime_id` names the runtime it services; the
  *      server creates that runtime row when the daemon registers.
  *
@@ -62,9 +62,9 @@ function daemonCommands(
   const server = normalizedServerUrl || CLOUD_SERVER_URL;
   const emailFlag = email ? ` --email ${email}` : "";
 
-  const loginCmd = `1p login --server_url ${server}${emailFlag}`;
-  const pairCmd = `1p pair --workspace_id <workspace-uuid>`;
-  const daemonCmd = `1p daemon --runtime_id <runtime-uuid>`;
+  const loginCmd = `1person login --server_url ${server}${emailFlag}`;
+  const pairCmd = `1person pair --workspace_id <workspace-uuid>`;
+  const daemonCmd = `1person daemon --runtime_id <runtime-uuid>`;
 
   return {
     loginCmd,
@@ -315,7 +315,7 @@ function TroubleshootingDetails() {
                 CODE_LIGATURE_CLASS,
               )}
             >
-              {"1p config"}
+              {"1person config"}
             </code>
           </li>
           <li className="flex items-center gap-1.5">
@@ -328,7 +328,7 @@ function TroubleshootingDetails() {
                 CODE_LIGATURE_CLASS,
               )}
             >
-              {"1p daemon"}
+              {"1person daemon"}
             </code>
           </li>
         </ul>
