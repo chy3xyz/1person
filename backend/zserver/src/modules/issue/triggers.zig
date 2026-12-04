@@ -157,6 +157,11 @@ fn isEscapedLabel(content: []const u8, link_pos: usize) bool {
     return false;
 }
 
+/// Is this the shape of a PostgreSQL uuid?
+///
+/// Hex digits only: the ids are cast with `$1::uuid`, and a string that
+/// looks like a uuid but is not one would make the whole query fail — the
+/// database would reject the cast and take the other triggers down with it.
 fn looksLikeUuid(s: []const u8) bool {
     if (s.len != 36) return false;
     var i: usize = 0;
@@ -164,7 +169,7 @@ fn looksLikeUuid(s: []const u8) bool {
         const c = s[i];
         if (i == 8 or i == 13 or i == 18 or i == 23) {
             if (c != '-') return false;
-        } else if (!std.ascii.isAlphanumeric(c)) {
+        } else if (!std.ascii.isHex(c)) {
             return false;
         }
     }
@@ -360,7 +365,10 @@ pub fn resolveTriggers(allocator: std.mem.Allocator, input: ResolveInput) ![]Tri
                 .source = source_mention_agent,
             }),
             .squad => {
-                const leader = try squadLeaderId(db, allocator, input.workspace_id, m.id) orelse continue;
+                const leader = squadLeaderId(db, allocator, input.workspace_id, m.id) catch |err| {
+                    log.warn("squad {s} could not be read ({s})", .{ m.id, @errorName(err) });
+                    continue;
+                } orelse continue;
                 try candidates.append(allocator, .{ .id = leader, .source = source_mention_squad_leader });
             },
         }
@@ -379,7 +387,12 @@ pub fn resolveTriggers(allocator: std.mem.Allocator, input: ResolveInput) ![]Tri
         if (seen) continue;
         if (isSuppressed(input.suppressed, cand.id)) continue;
 
-        const agent = (try loadAgent(db, allocator, input.workspace_id, cand.id)) orelse continue;
+        // One candidate that cannot be read must not silence the others —
+        // the issue's agent assignee is still owed a task.
+        const agent = loadAgent(db, allocator, input.workspace_id, cand.id) catch |err| {
+            log.warn("trigger candidate {s} could not be read ({s})", .{ cand.id, @errorName(err) });
+            continue;
+        } orelse continue;
         if (!canTriggerAgent(input, agent)) {
             freeAgentRow(allocator, agent);
             continue;
@@ -468,6 +481,16 @@ test "parseMentions ignores anything that is not a mention link" {
 
 test "parseMentions ignores a mention whose id is not a uuid" {
     const content = "[@Walt](mention://agent/not-a-uuid)";
+    const mentions = try parseMentions(testing.allocator, content);
+    defer freeMentions(testing.allocator, mentions);
+    try testing.expectEqual(@as(usize, 0), mentions.len);
+}
+
+test "parseMentions ignores a mention whose id only looks like a uuid" {
+    // The ids are cast with `$1::uuid`. A string that is uuid-shaped but
+    // not hexadecimal would make the database reject the cast, so it must
+    // never get past this check.
+    const content = "[@Walt](mention://agent/zzzzzzzz-2222-3333-4444-555555555555)";
     const mentions = try parseMentions(testing.allocator, content);
     defer freeMentions(testing.allocator, mentions);
     try testing.expectEqual(@as(usize, 0), mentions.len);

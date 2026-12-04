@@ -522,6 +522,59 @@ test "the preview resolves the same agents the comment triggers" {
     try testing.expectEqualStrings("agent", resolved[0].name);
 }
 
+test "a malformed mention id is ignored and the other triggers still fire" {
+    const db = (try testDb()) orelse return error.SkipZigTest;
+    defer deps.releaseBack(db);
+    const allocator = testing.allocator;
+
+    const workspace_id = try insertWorkspace(db, allocator);
+    defer allocator.free(workspace_id);
+    const runtime_id = try insertRuntime(db, allocator, workspace_id);
+    defer allocator.free(runtime_id);
+    const assignee_id = try insertAgent(db, allocator, workspace_id, runtime_id, "assignee", "workspace", "");
+    defer allocator.free(assignee_id);
+    const mentioned_id = try insertAgent(db, allocator, workspace_id, runtime_id, "mentioned", "workspace", "");
+    defer allocator.free(mentioned_id);
+
+    const issue_id = try insertIssue(db, allocator, workspace_id, "1", "agent", assignee_id);
+    defer allocator.free(issue_id);
+
+    // The id looks like a uuid but is not one. The database rejects it as
+    // a uuid, so it must never reach a query — and it must not take the
+    // rest of the comment's triggers down with it.
+    const content = try std.fmt.allocPrint(
+        allocator,
+        "[@Ghost](mention://agent/zzzzzzzz-2222-3333-4444-555555555555) " ++
+            "and [@Walt](mention://agent/{s})",
+        .{mentioned_id},
+    );
+    defer allocator.free(content);
+    const comment_id = try insertComment(db, allocator, workspace_id, issue_id, content);
+    defer allocator.free(comment_id);
+
+    triggers.enqueueCommentTriggers(
+        allocator,
+        .{
+            .workspace_id = workspace_id,
+            .issue_id = issue_id,
+            .content = content,
+            .author_id = member_id,
+            .author_role = "member",
+        },
+        comment_id,
+        member_id,
+    );
+
+    try testing.expectEqual(
+        @as(i64, 1),
+        try queuedTaskCount(db, issue_id, mentioned_id),
+    );
+    try testing.expectEqual(
+        @as(i64, 1),
+        try queuedTaskCount(db, issue_id, assignee_id),
+    );
+}
+
 test "a comment without mentions does not trigger anybody" {
     const db = (try testDb()) orelse return error.SkipZigTest;
     defer deps.releaseBack(db);
