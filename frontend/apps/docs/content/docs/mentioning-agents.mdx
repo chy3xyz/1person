@@ -41,7 +41,7 @@ The rule of thumb is simple: **use assignment when you want the agent to "own th
 
 ## What happens when you @ multiple agents
 
-If one comment @-mentions several agents, each one is enqueued an independent `task` on its own runtime. The tasks do not block each other, but they do not run at the same time either: **a daemon works through one task at a time**, so agents on the same runtime take turns, while agents on different runtimes can work in parallel.
+If one comment @-mentions several agents, each one is enqueued an independent `task` on its own runtime. The tasks do not block each other, but they do not all start at once either: **a daemon works through one task at a time**, so several agents on one runtime take turns — unless a second daemon is registered for that runtime, which picks up work in parallel.
 
 If an agent already has a `queued` or `dispatched` `task` on the same issue (for example, it was just mentioned and has not started yet), the new mention is **deduplicated** and no duplicate `task` is enqueued. Deduplication is scoped to the **issue and the agent**, not to the comment: while that agent still has a pending task on that issue, further mentions — from the same comment or from a later one — are skipped. A task that is already `running` does not hold the slot, so a mention made while the agent is working queues a fresh task that waits behind it.
 
