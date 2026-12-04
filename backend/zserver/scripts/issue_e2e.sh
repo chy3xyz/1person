@@ -366,8 +366,15 @@ fi
 ct_body=$(http_body -X POST -H "Content-Type: application/json" -H "${AUTH}" -H "${HWS}" \
     -d "{\"content\":\"hello @agent-foo\"}" \
     "${BASE}/api/issues/${ISSUE_ID}/comments/trigger-preview")
-CT_AGENTS=$(jget_path "${ct_body}" data.agents)
-if [[ -n "${CT_AGENTS}" ]]; then pass "28 previewCommentTriggers"; else fail "28 previewCommentTriggers: ${ct_body}"; fi
+# The answer has to be a JSON object with an `agents` array. Checking the
+# array itself would be weaker than it looks: an empty array also renders
+# as a non-empty string, so a `-n` test on it always passes.
+CT_OK=$(echo "${ct_body}" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+print("true" if isinstance(d.get("data", {}).get("agents"), list) else "false")
+' 2>/dev/null || echo false)
+if [[ "${CT_OK}" == "true" ]]; then pass "28 previewCommentTriggers"; else fail "28 previewCommentTriggers: ${ct_body}"; fi
 
 # ─── 29. activeTask (GET /api/issues/:id/active-task) ─────────────────
 at_body=$(http_body -H "${AUTH}" -H "${HWS}" "${BASE}/api/issues/${ISSUE_ID}/active-task")
