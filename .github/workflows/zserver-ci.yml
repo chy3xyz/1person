@@ -108,6 +108,20 @@ jobs:
         # 503 from a connected server.
         run: bash scripts/check_db_mode.sh
 
+      - name: Docs — no invented CLI commands
+        # The CLI command tree is the source of truth, and the docs drifted
+        # away from it repeatedly: `setup`, `daemon start|stop|status|logs`,
+        # `config set`, `auth status`, `issue list` and `workspace list` were
+        # all documented while the Zig CLI never had them. A reader who
+        # follows those instructions gets `error: UnknownCommand` instead of
+        # a daemon. This step keeps the two in sync; the checker's own tests
+        # run in the step below.
+        run: bash scripts/check_cli_docs.sh
+
+      - name: Docs — CLI command checker tests
+        # A guard nobody tests is a guard that quietly stops guarding.
+        run: bash scripts/check_cli_docs.test.sh
+
       - name: E2E — issue suite, no-DB mode
         run: |
           JWT_SECRET=test-secret ONEPERSON_DEV_VERIFICATION_CODE=000000 DATABASE_URL="" \

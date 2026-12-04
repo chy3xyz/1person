@@ -118,6 +118,10 @@ echo "==> [3/5] zserver Zig tests..."
 echo "==> Running database migrations..."
 (cd "$BACKEND_DIR" && zig build && ./zig-out/bin/zserver migrate) || { EXIT_CODE=1; exit 1; }
 (cd "$BACKEND_DIR" && zig build test) || { EXIT_CODE=1; exit 1; }
+# The documented CLI commands have to match the shipped command tree. The
+# docs drifted away from it several times, and every drifted command fails
+# at runtime with UnknownCommand or TooManyPositionalArgs.
+bash "$BACKEND_DIR/scripts/check_cli_docs.sh" || { EXIT_CODE=1; exit 1; }
 
 # --------------------------------------------------------------------------
 # Step 4: Start services for E2E (only if not already running)
