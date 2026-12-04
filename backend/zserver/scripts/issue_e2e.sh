@@ -359,6 +359,10 @@ else
 fi
 
 # ─── 28. previewCommentTriggers (POST /api/issues/:id/comments/trigger-preview) ─
+# The preview answers with the agents a comment would put to work. The
+# mention has to name an id — the editor writes
+# `[@Label](mention://agent/<uuid>)` — so a bare "@name" matches nothing.
+# The meaningful check lives in test 62, where a real agent is at hand.
 ct_body=$(http_body -X POST -H "Content-Type: application/json" -H "${AUTH}" -H "${HWS}" \
     -d "{\"content\":\"hello @agent-foo\"}" \
     "${BASE}/api/issues/${ISSUE_ID}/comments/trigger-preview")
@@ -971,6 +975,51 @@ if [[ "${bulk_n}" -ge "${BULK_COUNT}" ]]; then
     pass "61 a response bigger than 16 KB arrives whole (${bulk_size} bytes, ${bulk_n} issues)"
 else
     fail "61 a response bigger than 16 KB arrives whole: got ${bulk_n} of ${BULK_COUNT} issues (${bulk_size} bytes)"
+fi
+
+# ─── 62. a comment puts the mentioned agent to work ────────────────────
+#
+# Regression: `createComment` only inserted the comment row. No agent
+# task was queued, so the "@" in a comment did nothing at all — while
+# the UI announced "This comment will trigger / Starts working when sent"
+# and the docs described the whole flow.
+#
+# The agent task queue is a database table, so this only runs with a
+# database.
+if [[ -n "${DATABASE_URL}" && -n "${E2E_AGENT_ID}" ]]; then
+    # A fresh issue with no assignee: only the mention can put an agent
+    # on it, so a queued task can only come from the comment.
+    trig_issue_body=$(http_body -X POST -H "Content-Type: application/json" -H "${AUTH}" -H "${HWS}" \
+        -d "{\"title\":\"comment trigger issue\",\"status\":\"todo\"}" "${BASE}/api/issues")
+    TRIG_ISSUE_ID=$(jget_path "${trig_issue_body}" data.id)
+    if [[ -z "${TRIG_ISSUE_ID}" ]]; then
+        fail "62 comment trigger: could not create the issue: ${trig_issue_body}"
+    else
+        MENTION_CONTENT="[@E2E agent](mention://agent/${E2E_AGENT_ID}) take a look"
+
+        # 62a. the preview names the agent the comment would trigger
+        trig_preview=$(http_body -X POST -H "Content-Type: application/json" -H "${AUTH}" -H "${HWS}" \
+            -d "$(python3 -c 'import json,sys; print(json.dumps({"content": sys.argv[1]}))' "${MENTION_CONTENT}")" \
+            "${BASE}/api/issues/${TRIG_ISSUE_ID}/comments/trigger-preview")
+        if echo "${trig_preview}" | grep -q "${E2E_AGENT_ID}"; then
+            pass "62a the preview names the agent the comment would trigger"
+        else
+            fail "62a the preview names the agent the comment would trigger: ${trig_preview}"
+        fi
+
+        # 62b. posting the comment queues a task for that agent
+        http_body -X POST -H "Content-Type: application/json" -H "${AUTH}" -H "${HWS}" \
+            -d "$(python3 -c 'import json,sys; print(json.dumps({"content": sys.argv[1]}))' "${MENTION_CONTENT}")" \
+            "${BASE}/api/issues/${TRIG_ISSUE_ID}/comments" >/dev/null
+        trig_tasks=$(http_body -H "${AUTH}" -H "${HWS}" "${BASE}/api/agents/${E2E_AGENT_ID}/tasks")
+        if echo "${trig_tasks}" | grep -q "${TRIG_ISSUE_ID}"; then
+            pass "62b a comment queues a task for the mentioned agent"
+        else
+            fail "62b a comment queues a task for the mentioned agent: ${trig_tasks}"
+        fi
+    fi
+else
+    warn "DATABASE_URL is empty or no agent was created; skipping comment trigger test 62"
 fi
 
 echo

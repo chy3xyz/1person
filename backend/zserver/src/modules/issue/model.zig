@@ -1384,6 +1384,7 @@ pub fn enqueueAgentTask(
     runtime_id: []const u8,
     issue_id: []const u8,
     initiator_id: []const u8,
+    trigger_comment_id: ?[]const u8,
 ) ?[]const u8 {
     // The insert runs in its own scope so the pooled connection goes back
     // before the notify below: the notify writes to the daemon's socket,
@@ -1393,14 +1394,16 @@ pub fn enqueueAgentTask(
         defer deps.releaseBack(db);
         var rs = db.queryParams(
             "INSERT INTO agent_task_queue " ++
-                "(agent_id, runtime_id, issue_id, status, priority, initiator_user_id) " ++
-                "VALUES ($1::uuid, $2::uuid, NULLIF($3, '')::uuid, 'queued', 0, NULLIF($4, '')::uuid) " ++
+                "(agent_id, runtime_id, issue_id, status, priority, initiator_user_id, trigger_comment_id) " ++
+                "VALUES ($1::uuid, $2::uuid, NULLIF($3, '')::uuid, 'queued', 0, " ++
+                "NULLIF($4, '')::uuid, NULLIF($5, '')::uuid) " ++
                 "RETURNING id",
             &[_]SqlParam{
                 .{ .text = agent_id },
                 .{ .text = runtime_id },
                 .{ .text = issue_id },
                 .{ .text = initiator_id },
+                .{ .text = trigger_comment_id orelse "" },
             },
         ) catch return null;
         defer rs.deinit();
@@ -1466,7 +1469,7 @@ pub fn enqueueRerunAgentTask(
 
     _ = dbCancelPendingAgentTasks(agent_id, issue_id);
 
-    return enqueueAgentTask(allocator, agent_id, runtime_id, issue_id, initiator_id);
+    return enqueueAgentTask(allocator, agent_id, runtime_id, issue_id, initiator_id, null);
 }
 
 /// Read the agent that ran a task, scoped to a workspace and an issue.

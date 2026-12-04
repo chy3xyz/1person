@@ -22,6 +22,7 @@ const zfinal = @import("zfinal");
 const Config = @import("../../config.zig").Config;
 const deps = @import("../../deps.zig");
 const model = @import("model.zig");
+const triggers = @import("triggers.zig");
 const response = @import("../../common/response.zig");
 const validation = @import("../../common/validation.zig");
 const pagination = @import("../../common/pagination.zig");
@@ -740,6 +741,7 @@ fn enqueueAgentTaskForAssignment(ctx: *zfinal.Context, issue: model.IssueRespons
         runtime_id,
         issue.id,
         actor.actor_id,
+        null,
     ) orelse return;
     defer ctx.allocator.free(task_id);
     log.info("queued agent task for issue {s} (agent {s})", .{ issue.identifier, assignee_id });
@@ -1423,6 +1425,7 @@ pub fn quickCreateFromPrompt(ctx: *zfinal.Context) !void {
         binding.runtime_id,
         created.id,
         actor.actor_id,
+        null,
     ) orelse {
         try response.err(ctx, .internal_server_error, "failed to enqueue agent task", 50011);
         return;
@@ -2173,10 +2176,14 @@ pub fn squadEvaluated(ctx: *zfinal.Context) !void {
 
 /// `POST /api/issues/:id/comments/trigger-preview`
 ///
-/// No-DB behaviour: scan the comment body for any `@<id>` token,
-/// then add the issue's current agent-assignee (if any) as a
-/// "issue_assignee" trigger. Returns an empty `agents` list when
-/// the body is empty or contains no agent mentions.
+/// Which agents a comment on this issue would put to work: the issue's
+/// agent assignee, plus every agent (or squad leader) the body mentions.
+///
+/// The answer comes from the same resolver the comment create path uses,
+/// so the chips the user sees before sending describe exactly what
+/// happens after. An agent that is already queued on this issue is left
+/// out — the database allows one pending task per (issue, agent), so it
+/// would not be triggered a second time.
 pub fn previewCommentTriggers(ctx: *zfinal.Context) !void {
     const allocator = ctx.allocator;
     const issue_id = try response.parseStringId(ctx, "id");
@@ -2184,101 +2191,43 @@ pub fn previewCommentTriggers(ctx: *zfinal.Context) !void {
     defer parsed.deinit();
     const req = parsed.value;
 
+    const resolved = try triggers.resolveTriggers(allocator, .{
+        .workspace_id = ctx.attributes.get("workspace_id") orelse "",
+        .issue_id = issue_id,
+        .content = req.content,
+        .author_id = ctx.attributes.get("user_id") orelse "",
+        .author_role = ctx.attributes.get("workspace_role") orelse "member",
+    });
+    defer triggers.freeTriggers(allocator, resolved);
+
     var out: std.ArrayList(model.CommentTriggerAgentResponse) = .empty;
     defer out.deinit(allocator);
-
-    if (deps.hasPool()) {
-        // DB path: query issue assignee and scan @mentions in content.
-        if (model.selectIssueById(ctx.attributes.get("workspace_id") orelse "", issue_id)) |resp| {
-            if (resp.assignee_id) |aid| {
-                if (aid.len > 0) {
-                    const at = resp.assignee_type orelse "agent";
-                    if (std.mem.eql(u8, at, "agent")) {
-                        try out.append(allocator, .{
-                            .id = try allocator.dupe(u8, aid),
-                            .name = "Assignee",
-                            .source = "issue_assignee",
-                            .reason = "Issue assignee",
-                        });
-                    }
-                }
-            }
-        }
-        // Scan for @mentions in content (same logic as no-DB path).
-        var i: usize = 0;
-        while (i < req.content.len) {
-            while (i < req.content.len and (req.content[i] == ' ' or req.content[i] == '\n' or req.content[i] == '\t' or req.content[i] == ',')) : (i += 1) {}
-            const start = i;
-            while (i < req.content.len and req.content[i] != ' ' and req.content[i] != '\n' and req.content[i] != '\t' and req.content[i] != ',') : (i += 1) {}
-            if (i == start) continue;
-            var token = req.content[start..i];
-            if (token.len > 0 and token[0] == '@') token = token[1..];
-            if (token.len == 0) continue;
-            var alnum = true;
-            for (token) |c| if (!(std.ascii.isAlphanumeric(c) or c == '-' or c == '_')) {
-                alnum = false;
-                break;
-            };
-            if (!alnum) continue;
-            try out.append(allocator, .{
-                .id = try allocator.dupe(u8, token),
-                .name = try std.fmt.allocPrint(allocator, "agent {s}", .{token}),
-                .source = "mention_agent",
-                .reason = "Mentioned in comment",
-            });
-        }
-        try response.ok(ctx, model.CommentTriggerPreviewResponse{ .agents = out.items });
-        return;
-    }
-
-    if (!model.issueExistsAny(issue_id)) {
-        try response.err(ctx, .not_found, "issue not found", 40410);
-        return;
-    }
-
-    // (1) issue assignee, when it's an agent.
-    if (model.memFindIssue(issue_id)) |issue| {
-        if (issue.assignee_id.len > 0) {
-            const t = issue.assignee_type orelse "agent";
-            if (std.mem.eql(u8, t, "agent")) {
-                try out.append(allocator, .{
-                    .id = try model.memDup(issue.assignee_id),
-                    .name = "Assignee",
-                    .source = "issue_assignee",
-                    .reason = "Issue assignee",
-                });
-            }
-        }
-    }
-
-    // (2) `@<id>` mentions in the body. Tokenise on whitespace and
-    // any leading `@` is stripped.
-    var i: usize = 0;
-    while (i < req.content.len) {
-        while (i < req.content.len and (req.content[i] == ' ' or req.content[i] == '\n' or req.content[i] == '\t' or req.content[i] == ',')) : (i += 1) {}
-        const start = i;
-        while (i < req.content.len and req.content[i] != ' ' and req.content[i] != '\n' and req.content[i] != '\t' and req.content[i] != ',') : (i += 1) {}
-        if (i == start) continue;
-        var token = req.content[start..i];
-        if (token.len > 0 and token[0] == '@') token = token[1..];
-        if (token.len == 0) continue;
-        // Only treat alphanumerics/dashes as IDs to avoid catching
-        // punctuation noise.
-        var alnum = true;
-        for (token) |c| if (!(std.ascii.isAlphanumeric(c) or c == '-' or c == '_')) {
-            alnum = false;
-            break;
-        };
-        if (!alnum) continue;
+    for (resolved) |t| {
         try out.append(allocator, .{
-            .id = try model.memDup(token),
-            .name = try std.fmt.allocPrint(allocator, "agent {s}", .{token}),
-            .source = "mention_agent",
-            .reason = "Mentioned in comment",
+            .id = t.id,
+            .name = t.name,
+            .avatar_url = t.avatar_url,
+            .source = t.source,
+            .reason = triggerReason(t.source),
         });
     }
 
     try response.ok(ctx, model.CommentTriggerPreviewResponse{ .agents = out.items });
+}
+
+/// The human-readable reason behind a trigger source. The client has its
+/// own copy for the sources it knows; this is the fallback.
+fn triggerReason(source: []const u8) []const u8 {
+    if (std.mem.eql(u8, source, triggers.source_issue_assignee)) {
+        return "Assigned to this issue";
+    }
+    if (std.mem.eql(u8, source, triggers.source_mention_agent)) {
+        return "Mentioned in this comment";
+    }
+    if (std.mem.eql(u8, source, triggers.source_mention_squad_leader)) {
+        return "Leads a squad mentioned in this comment";
+    }
+    return "Triggered by this comment";
 }
 
 /// `GET /api/issues/:id/active-task` — returns the wrapped

@@ -20,6 +20,7 @@ const attachment = @import("../attachment/service.zig");
 const model = @import("model.zig");
 const common_mem = @import("../../common/mem.zig");
 const common_ctx = @import("../../common/ctx.zig");
+const issue_triggers = @import("../issue/triggers.zig");
 const realtime = @import("../realtime/service.zig");
 
 const log = std.log.scoped(.comment_service);
@@ -606,6 +607,29 @@ pub fn createComment(ctx: *zfinal.Context) !void {
         for (req.attachment_ids) |aid| {
             try attachment.setCommentId(aid, comment_id, workspace_id, issue_id);
         }
+
+        // A comment can put agents to work: the issue's agent assignee is
+        // notified, and every agent (or squad leader) the comment mentions
+        // is pulled in. The agents the author suppressed for this comment
+        // are left out.
+        //
+        // Agent comments never come through here — the daemon writes those
+        // through `agent_task.insertAgentComment` — so an agent cannot wake
+        // itself, and two agents cannot talk each other into a loop.
+        issue_triggers.enqueueCommentTriggers(
+            allocator,
+            .{
+                .workspace_id = workspace_id,
+                .issue_id = issue_id,
+                .content = content,
+                .author_id = user_id,
+                .author_role = ctx.attributes.get("workspace_role") orelse "member",
+                .suppressed = req.suppress_agent_ids,
+            },
+            comment_id,
+            user_id,
+        );
+
         var resp = commentResponseFromRow(&rs, 0, false, 0, null, null);
         resp.attachments = try loadAttachments(allocator, workspace_id, comment_id);
         publishCommentEvent(ctx, workspace_id, "comment:created", comment_id, issue_id);

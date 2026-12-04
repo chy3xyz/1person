@@ -49,6 +49,8 @@ test {
     _ = @import("modules/issue/model.zig");
     _ = @import("modules/issue/model_test.zig");
     _ = @import("modules/issue/rerun_test.zig");
+    _ = @import("modules/issue/triggers.zig");
+    _ = @import("modules/issue/triggers_test.zig");
     _ = @import("modules/issue/routes.zig");
     _ = @import("modules/autopilot/handler.zig");
     _ = @import("modules/autopilot/service.zig");
