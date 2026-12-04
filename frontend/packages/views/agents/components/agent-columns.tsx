@@ -278,15 +278,18 @@ function WorkloadCell({
   const queuedTone =
     presence.availability === "online" ? "text-muted-foreground" : wl.textClass;
   const labelTone = isQueued ? queuedTone : wl.textClass;
-  // Working: show running/capacity, optionally with +Nq when overflow.
-  // Queued (= nothing running, things waiting — typically a stuck-on-
-  // offline-runtime signal): show the queued count directly so the user
-  // sees "Queued · 2" instead of misleading "Running 0/3 +2q".
+  // Working: show the running count, optionally with +Nq when there is
+  // also a queue. Queued (= nothing running, things waiting — typically a
+  // stuck-on-offline-runtime signal): show the queued count directly so the
+  // user sees "Queued · 2" instead of a misleading "Running 0 +2q".
   // Idle: no counts — the label alone carries the meaning.
+  // The counts are bare numbers on purpose: there is no capacity
+  // denominator, because the server never checks max_concurrent_tasks
+  // before handing a task to a daemon.
   const counts = isWorking
     ? presence.queuedCount > 0
-      ? `${presence.runningCount}/${presence.capacity} +${presence.queuedCount}q`
-      : `${presence.runningCount}/${presence.capacity}`
+      ? `${presence.runningCount} +${presence.queuedCount}q`
+      : `${presence.runningCount}`
     : isQueued
       ? `${presence.queuedCount}`
       : null;

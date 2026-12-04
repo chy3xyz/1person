@@ -153,7 +153,7 @@
     "trigger_label": "追加"
   },
   "pickers": {
-    "concurrency_tooltip": "同時実行数 · 最大 {{value}} 件の同時タスク",
+    "concurrency_tooltip": "同時実行数 · 最大 {{value}} 件の同時タスク（現在のところ適用されていません）",
     "concurrency_range": "最大同時タスク数（{{min}}–{{max}}）",
     "runtime_none": "ランタイムなし",
     "runtime_tooltip": "ランタイム · {{name}} · {{status}}",

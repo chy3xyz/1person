@@ -441,9 +441,10 @@ function RuntimeWelcome({
       );
       // Create issues in declared order (STARTER_CARD_IDS), so the user
       // lands on the most foundational task first when there's a tie. We
-      // run them in parallel — Helper's max_concurrent_tasks lets it pick
-      // them up immediately, and one failure of N shouldn't gate the
-      // others.
+      // create them in parallel so one failure of N doesn't gate the
+      // others. The daemon still works through them one task at a time —
+      // the server never checks max_concurrent_tasks before handing a
+      // task to a daemon, so it is not what lets them start.
       const orderedIds = STARTER_CARD_IDS.filter((id) => selected.has(id));
       const issues = await Promise.all(
         orderedIds.map((id) => {

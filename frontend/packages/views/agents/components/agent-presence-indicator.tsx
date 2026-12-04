@@ -96,7 +96,7 @@ export function AgentPresenceIndicator({
         </span>
         {isWorking && (
           <span className="font-mono text-xs tabular-nums text-muted-foreground">
-            {detail.runningCount} / {detail.capacity}
+            {detail.runningCount}
           </span>
         )}
         {showQueueBadge && (
@@ -104,9 +104,10 @@ export function AgentPresenceIndicator({
             {t(($) => $.presence.queue_badge, { count: detail.queuedCount })}
           </span>
         )}
-        {/* Queued (no running) — show the queued count directly, since
-            there's no running/capacity ratio to anchor on. Honestly
-            surfaces "stuck" on offline runtimes. */}
+        {/* Queued (no running) — show the queued count directly. The
+            working case shows its own count for the same reason. Both
+            counts are facts; neither is a ratio against a ceiling the
+            server never enforces. */}
         {isQueued && (
           <span className="font-mono text-xs tabular-nums text-muted-foreground">
             {detail.queuedCount}

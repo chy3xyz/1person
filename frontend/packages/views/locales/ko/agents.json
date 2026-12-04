@@ -166,7 +166,7 @@
     "trigger_label": "연결"
   },
   "pickers": {
-    "concurrency_tooltip": "동시 실행 · 최대 {{value}}개 작업",
+    "concurrency_tooltip": "동시 실행 · 최대 {{value}}개 작업(오늘은 적용되지 않습니다)",
     "concurrency_range": "최대 동시 작업 수({{min}}-{{max}})",
     "runtime_none": "런타임 없음",
     "runtime_tooltip": "런타임 · {{name}} · {{status}}",

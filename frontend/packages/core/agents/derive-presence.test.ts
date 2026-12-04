@@ -252,7 +252,6 @@ describe("deriveAgentPresenceDetail", () => {
     expect(detail.workload).toBe("working");
     expect(detail.runningCount).toBe(1);
     expect(detail.queuedCount).toBe(1);
-    expect(detail.capacity).toBe(6);
   });
 
   it("composes offline + queued — the canonical 'stuck' case (was previously misleading 'running 0/N')", () => {
@@ -336,14 +335,19 @@ describe("deriveAgentPresenceDetail", () => {
     expect(detail.workload).toBe("idle");
   });
 
-  it("mirrors agent.max_concurrent_tasks into capacity", () => {
+  it("carries no capacity denominator — the server never enforces max_concurrent_tasks", () => {
+    // `max_concurrent_tasks` is stored and settable, but the server never
+    // checks it before handing a task to a daemon. A `running / capacity`
+    // ratio would promise a ceiling nothing enforces — the same "literally
+    // false" display the offline + queued case used to have.
     const detail = deriveAgentPresenceDetail({
       agent: makeAgent({ max_concurrent_tasks: 3 }),
       runtime: makeRuntime(),
-      tasks: [],
+      tasks: [makeTask({ status: "running" })],
       now: NOW,
     });
-    expect(detail.capacity).toBe(3);
+    expect(detail).not.toHaveProperty("capacity");
+    expect(detail.runningCount).toBe(1);
   });
 
   it("reports archived over any runtime/task signal for an archived agent", () => {
