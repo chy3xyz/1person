@@ -29,12 +29,20 @@ test.describe("Navigation", () => {
     await sidebarLink(page, "/settings").click();
     await page.waitForURL("**/settings");
 
+    // The suite runs against `next dev`, which compiles a route the first
+    // time it is requested. The global setup warms the settings route's
+    // server render, but the browser still pulls the page's client chunk
+    // for the first time here, and on a loaded machine that compile can
+    // outlast Playwright's 5s expect default — the page was still empty
+    // when the assertion ran, and the test failed with "element(s) not
+    // found". The test timeout is 60s; this is the expect timeout, which
+    // is a separate setting and defaults to 5s.
     await expect(
       page.getByRole("heading", { name: "Settings", exact: true }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15000 });
     await expect(
       page.getByRole("tab", { name: "General", exact: true }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15000 });
   });
 
   test("agents page shows agent list", async ({ page }) => {
