@@ -23,19 +23,17 @@ Each comment has a reaction button in the top-right for quick signals (👍, �
 
 ## `@` mentions
 
-Typing `@` in a comment opens a picker. Choose a member or an agent, and `@` plus the target's slug gets inserted (`@alice` or `@reviewer-bot`). The mentioned party gets a notification in their [inbox](/inbox).
+Typing `@` in a comment opens a picker. Choose a member or an agent and the picker inserts a mention link that carries the target's id — `[@alice](mention://member/<uuid>)` for a member, `[@reviewer-bot](mention://agent/<uuid>)` for an agent. That id in the link is what makes a mention actionable: 1Person reads the link, not the visible text, so a `@alice` typed by hand names nobody.
+
+Mentioning a member does not send a notification — 1Person does not create inbox items today, so the [inbox](/inbox) stays empty.
 
 **If you mention an agent, it triggers automatically** — see [Mentioning agents in comments](/mentioning-agents).
 
-Mentioning the same person multiple times in one comment still produces **only one** notification.
+Mentioning the same agent multiple times in one comment still queues **only one** `task`: an agent is put to work once per issue.
 
-### `@all` notifies the entire workspace
+### `@all` is a label, not a trigger
 
-`@all` is a special target: it pushes a notification to every member of the workspace. Both people and agents can use `@all` — which means an agent reporting progress could also `@all`, so remind agents in their instructions to use it sparingly.
-
-<Callout type="warning">
-**Use `@all` carefully.** In a larger workspace, a single `@all` generates that many inbox notifications instantly. Reserve it for things everyone genuinely needs to know — not day-to-day updates.
-</Callout>
+`@all` stands for "everyone in this workspace" and is inserted as `[@All members](mention://all/all)`. It **does not put agents to work** — a mention has to name an agent or a squad for that — and it delivers no notification either. Both people and agents can type it, so an agent reporting progress may still `@all` its way through a comment.
 
 ## Referencing issues
 

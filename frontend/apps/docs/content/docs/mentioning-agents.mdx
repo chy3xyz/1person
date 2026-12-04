@@ -14,6 +14,10 @@ Same as mentioning a member — type `@` to open the picker and select an agent.
 - The full issue (description + every historical comment)
 - The trigger comment itself — as the starting point for this run
 
+The trigger reads the mention **link**, not the visible text: the picker inserts `[@Walt](mention://agent/<uuid>)`, and the id in that link is what names the agent. A `@` you type by hand names nobody and triggers nothing.
+
+The issue's **agent assignee** is picked up the same way — a new comment is new information for the agent that owns the issue, so it is notified too.
+
 The `@mention` Markdown syntax, the picker, and `@all` semantics are covered in [**Comments**](/comments).
 
 <Callout type="info">
@@ -37,9 +41,9 @@ The rule of thumb is simple: **use assignment when you want the agent to "own th
 
 ## What happens when you @ multiple agents
 
-If one comment @-mentions several agents, each one is enqueued an independent `task` on its own runtime — **they run in parallel** without blocking each other.
+If one comment @-mentions several agents, each one is enqueued an independent `task` on its own runtime. The tasks do not block each other, but they do not run at the same time either: **a daemon works through one task at a time**, so agents on the same runtime take turns, while agents on different runtimes can work in parallel.
 
-If an agent already has a `queued` or `dispatched` `task` on the same issue (for example, it was just mentioned and has not started yet), the new mention is **deduplicated** and no duplicate `task` is enqueued. Deduplication is **scoped to a single comment** — two different comments seconds apart that both @ the same agent will both enqueue a `task`.
+If an agent already has a `queued` or `dispatched` `task` on the same issue (for example, it was just mentioned and has not started yet), the new mention is **deduplicated** and no duplicate `task` is enqueued. Deduplication is scoped to the **issue and the agent**, not to the comment: while that agent still has a pending task on that issue, further mentions — from the same comment or from a later one — are skipped. A task that is already `running` does not hold the slot, so a mention made while the agent is working queues a fresh task that waits behind it.
 
 <Callout type="warning">
 **Adding an @ by editing a comment does not re-trigger.** If you remember to add `@agent` only after posting, editing in the `@` only changes what is displayed — it **does not** deliver a new `task` to that agent. To trigger it, post a new comment or assign the issue to it.
@@ -47,13 +51,13 @@ If an agent already has a `queued` or `dispatched` `task` on the same issue (for
 
 ## `@all` does not trigger any agent
 
-When you call everyone with `@all`, **only workspace members land in the inbox — agents are not included in the `@all` expansion.** This is by design: agents do not receive inbox notifications, so `@all` has no meaning for them. To put an agent to work, mention it by name.
+`@all` is a plain label for "everyone in this workspace". It **does not put any agent to work** — only a mention that names an agent (or a squad) does that — and it delivers no inbox notification either, because 1Person does not create inbox items today. To put an agent to work, mention it by name.
 
-## Agents @-mentioning themselves does not loop
+## Agent replies never trigger other agents
 
-Agents can post comments while executing, and those comments may contain `@mention`s. 1Person has a hardcoded guard: **if the comment author is the same as the agent targeted by an `@` mention, that mention is skipped** — there is no "agent A @ agent A → new task → @ agent A again" infinite loop.
+Agents can post comments while executing, and those comments may contain `@mention`s. **A comment written by an agent never puts any agent to work** — not the agent itself, and not the agents it mentions. The daemon writes agent comments straight into the comment thread, bypassing the path a member's comment takes, so an agent cannot wake itself up and two agents cannot talk each other into a loop.
 
-This guard **only blocks direct self-references.** Agent A @-mentioning agent B works normally; if B then @-mentions A in its reply, A is triggered again — in other words, **indirect recursion is not blocked**. When writing agent instructions, be careful not to let a group of agents @-mention each other in a cycle.
+In practice the trigger only fires for comments written by people: if a member @-mentions agent A and A's reply @-mentions agent B, B stays idle until a member mentions it.
 
 ## Next
 
